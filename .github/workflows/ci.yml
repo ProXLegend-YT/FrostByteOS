@@ -1,0 +1,89 @@
+# FrostByteOS — Main CI Pipeline
+# Orchestrates validation, test build environment, and full build
+# Designed for phone-only development with GitHub Actions
+
+name: FrostByteOS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_full_build:
+        description: 'Also trigger full ROM build after validation'
+        required: false
+        default: false
+        type: boolean
+      build_type:
+        description: 'Build variant for full build'
+        required: false
+        default: 'userdebug'
+        type: choice
+        options:
+          - userdebug
+          - eng
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate
+    uses: ./.github/workflows/validate.yml
+    secrets: inherit
+
+  test-build-env:
+    name: Test Build Environment
+    needs: validate
+    if: needs.validate.result == 'success'
+    uses: ./.github/workflows/test-build-env.yml
+    secrets: inherit
+    with:
+      skip_sync: false
+
+  full-build:
+    name: Full ROM Build
+    needs: [validate, test-build-env]
+    if: github.event.inputs.run_full_build == 'true' && needs.test-build-env.result == 'success'
+    uses: ./.github/workflows/build.yml
+    secrets: inherit
+    with:
+      build_type: ${{ github.event.inputs.build_type }}
+      clean_build: false
+      upload_artifacts: true
+
+  summary:
+    name: CI Summary
+    needs: [validate, test-build-env, full-build]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Print CI Summary
+        run: |
+          echo "## FrostByteOS CI Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Job | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|-----|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Validate | ${{ needs.validate.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Test Build Env | ${{ needs.test-build-env.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Full Build | ${{ needs.full-build.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+
+          if [[ "${{ needs.validate.result }}" == "success" && \
+                "${{ needs.test-build-env.result }}" == "success" ]]; then
+            echo "✅ **CI Pipeline Ready for Full Build**" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "To trigger a full ROM build:" >> $GITHUB_STEP_SUMMARY
+            echo "1. Ensure vendor blobs are uploaded (see Vendor Blob Management workflow)" >> $GITHUB_STEP_SUMMARY
+            echo "2. Run this workflow with `run_full_build: true`" >> $GITHUB_STEP_SUMMARY
+            echo "3. Or run the 'Build FrostByteOS' workflow directly" >> $GITHUB_STEP_SUMMARY
+          elif [[ "${{ needs.full-build.result }}" == "success" ]]; then
+            echo "🎉 **Full ROM Build Successful!**" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "❌ **Pipeline Issues Detected**" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "Check individual job logs for details." >> $GITHUB_STEP_SUMMARY
+          fi

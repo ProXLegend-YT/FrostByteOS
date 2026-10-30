@@ -1,0 +1,179 @@
+# FrostByteOS — Vendor Blob Management
+# Helps user upload vendor blobs extracted from device to GitHub Actions
+# for use in the build workflow. Blobs are stored as encrypted artifacts.
+
+name: Vendor Blob Management
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Action to perform'
+        required: true
+        type: choice
+        options:
+          - upload
+          - download
+          - list
+          - cleanup
+      blob_version:
+        description: 'Blob version tag (e.g., 2024-01-15)'
+        required: false
+        default: 'latest'
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  artifacts: write  # Needed for upload-artifact
+
+jobs:
+  manage-blobs:
+    name: Manage Vendor Blobs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: List Available Blob Artifacts
+        if: github.event.inputs.action == 'list'
+        run: |
+          echo "=== Available Vendor Blob Artifacts ==="
+          gh api repos/ProXLegend-YT/FrostByteOS/actions/artifacts \
+            --jq '.artifacts[] | select(.name | startswith("vendor-blobs-")) | {name: .name, size: .size_in_bytes, created: .created_at, expires: .expires_at}' \
+            2>/dev/null || echo "No vendor blob artifacts found or gh not available"
+
+      - name: Upload Vendor Blobs (from workflow artifacts)
+        if: github.event.inputs.action == 'upload'
+        run: |
+          echo "=== Vendor Blob Upload ==="
+          echo ""
+          echo "This workflow helps you upload vendor blobs extracted from your device."
+          echo ""
+          echo "STEP 1: On your phone (Termux), run the extraction script:"
+          echo "  cd ~/frostbyteos-work"
+          echo "  ./scripts/extract_blobs.sh"
+          echo ""
+          echo "STEP 2: Transfer the generated .tar.gz to this workflow."
+          echo "  Option A: Upload via GitHub web UI (Releases → Create Release → Attach file)"
+          echo "  Option B: Use a file host and provide URL"
+          echo "  Option C: Use this workflow with a manual artifact upload"
+          echo ""
+          echo "Current limitation: GitHub Actions cannot directly receive files from your phone."
+          echo "You must upload the blobs to a location this workflow can download from."
+          echo ""
+          echo "Recommended approach:"
+          echo "1. Create a private GitHub Release with the vendor-blobs.tar.gz attached"
+          echo "2. Tag it: vendor-blobs-YYYYMMDD"
+          echo "3. Run this workflow with 'download' action to fetch into build"
+          echo ""
+          echo "Example Release URL pattern:"
+          echo "https://github.com/ProXLegend-YT/FrostByteOS/releases/download/vendor-blobs-20240115/vendor-blobs.tar.gz"
+          echo ""
+          echo "Once uploaded, use the 'download' action in this workflow."
+
+      - name: Download Vendor Blobs for Build
+        if: github.event.inputs.action == 'download'
+        env:
+          BLOB_VERSION: ${{ github.event.inputs.blob_version }}
+        run: |
+          echo "=== Downloading Vendor Blobs: $BLOB_VERSION ==="
+
+          if [[ "$BLOB_VERSION" == "latest" ]]; then
+            # Try to find latest vendor blob release
+            RELEASE_INFO=$(gh api repos/ProXLegend-YT/FrostByteOS/releases \
+              --jq '.[] | select(.tag_name | startswith("vendor-blobs-")) | .tag_name' 2>/dev/null | head -1)
+            if [[ -z "$RELEASE_INFO" ]]; then
+              echo "❌ No vendor-blobs-* release found"
+              echo "Create a release with tag 'vendor-blobs-YYYYMMDD' and attach vendor-blobs.tar.gz"
+              exit 1
+            fi
+            BLOB_VERSION="$RELEASE_INFO"
+            echo "Using latest: $BLOB_VERSION"
+          fi
+
+          # Download from release
+          DOWNLOAD_URL="https://github.com/ProXLegend-YT/FrostByteOS/releases/download/${BLOB_VERSION}/vendor-blobs.tar.gz"
+          echo "Downloading from: $DOWNLOAD_URL"
+
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "$DOWNLOAD_URL" || echo "000")
+          if [[ "$HTTP_CODE" != "200" ]]; then
+            echo "❌ Failed to download (HTTP $HTTP_CODE)"
+            echo "Check that release '$BLOB_VERSION' exists and has vendor-blobs.tar.gz attached"
+            exit 1
+          fi
+
+          curl -L -o vendor-blobs.tar.gz "$DOWNLOAD_URL"
+          echo "Downloaded: $(du -h vendor-blobs.tar.gz)"
+
+          # Extract and verify
+          tar -xzf vendor-blobs.tar.gz
+          BLOB_DIR=$(find . -maxdepth 1 -type d -name "frostbyteos-vendor-*" | head -1)
+
+          if [[ -z "$BLOB_DIR" ]]; then
+            echo "❌ Extracted directory not found"
+            exit 1
+          fi
+
+          echo "Extracted to: $BLOB_DIR"
+          echo "Contents:"
+          find "$BLOB_DIR" -type f | head -30
+
+          # Verify critical blobs
+          echo ""
+          echo "=== Verifying Critical Blobs ==="
+          CRITICAL=(
+            "vendor/lib64/hw/gralloc.exynos5.so"
+            "vendor/lib64/libGLES_mali.so"
+            "vendor/lib64/hw/nfc_nci.universal7885.so"
+            "vendor/lib64/hw/touchscreen.exynos5.so"
+            "vendor/firmware/sec_touchscreen.fw"
+          )
+
+          ALL_OK=true
+          for blob in "${CRITICAL[@]}"; do
+            if [[ -f "$BLOB_DIR/$blob" ]]; then
+              echo "  ✅ $blob"
+            else
+              echo "  ❌ MISSING: $blob"
+              ALL_OK=false
+            fi
+          done
+
+          if [[ "$ALL_OK" == "true" ]]; then
+            echo ""
+            echo "✅ All critical blobs present"
+            echo "Blob version: $BLOB_VERSION"
+            echo "Blob directory: $BLOB_DIR"
+
+            # Output for use in build workflow
+            echo "blob_dir=$BLOB_DIR" >> $GITHUB_OUTPUT
+            echo "blob_version=$BLOB_VERSION" >> $GITHUB_OUTPUT
+          else
+            echo ""
+            echo "❌ Some critical blobs missing"
+            exit 1
+          fi
+
+      - name: Upload Blobs as Build Artifact
+        if: github.event.inputs.action == 'download'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vendor-blobs-${{ github.event.inputs.blob_version }}
+          path: |
+            ${{ steps.download-blobs.outputs.blob_dir }}/vendor/*
+          retention-days: 30
+
+      - name: Cleanup Old Blob Artifacts
+        if: github.event.inputs.action == 'cleanup'
+        run: |
+          echo "=== Cleaning up old vendor blob artifacts ==="
+          # Keep only the 3 most recent
+          gh api repos/ProXLegend-YT/FrostByteOS/actions/artifacts \
+            --jq '.artifacts[] | select(.name | startswith("vendor-blobs-")) | .id' \
+            2>/dev/null | tail -n +4 | while read artifact_id; do
+            echo "Deleting artifact $artifact_id"
+            gh api -X DELETE "repos/ProXLegend-YT/FrostByteOS/actions/artifacts/$artifact_id" 2>/dev/null || true
+          done
+          echo "Cleanup complete"

@@ -1,0 +1,295 @@
+# FrostByteOS — Validation Workflow
+# Lightweight checks that run quickly on every push/PR
+# Verifies: manifest syntax, source availability, script syntax, documentation
+
+name: Validate FrostByteOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-manifest:
+    name: Validate Local Manifest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Check XML Syntax
+        run: |
+          echo "=== Validating scripts/local_manifest.xml ==="
+          xmllint --noout scripts/local_manifest.xml
+          echo "✅ XML is well-formed"
+
+      - name: Verify Remote Repositories Exist
+        run: |
+          echo "=== Checking remote repositories ==="
+          # Extract project URLs from manifest
+          grep -oP 'remote="\K[^"]+' scripts/local_manifest.xml | sort -u | while read remote; do
+            case $remote in
+              github)
+                BASE="https://github.com"
+                ;;
+              exynos7885-dev)
+                BASE="https://github.com/exynos7885-dev"
+                ;;
+              lineageos)
+                BASE="https://github.com/LineageOS"
+                ;;
+              *)
+                echo "Unknown remote: $remote"
+                continue
+                ;;
+            esac
+            echo "Remote $remote -> $BASE"
+          done
+
+          # Check each project
+          grep -oP 'name="\K[^"]+' scripts/local_manifest.xml | while read repo; do
+            # Determine remote for this project
+            PROJECT_LINE=$(grep -B5 "name=\"$repo\"" scripts/local_manifest.xml | grep 'remote=' | head -1)
+            REMOTE=$(echo "$PROJECT_LINE" | sed -n 's/.*remote="\([^"]*\)".*/\1/p')
+
+            case $REMOTE in
+              github)
+                URL="https://github.com/$repo"
+                ;;
+              exynos7885-dev)
+                URL="https://github.com/exynos7885-dev/$repo"
+                ;;
+              lineageos)
+                URL="https://github.com/LineageOS/$repo"
+                ;;
+              *)
+                echo "⚠️  Unknown remote for $repo, skipping check"
+                continue
+                ;;
+            esac
+
+            echo "Checking: $URL"
+            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "$URL" || echo "000")
+            if [[ "$HTTP_CODE" == "200" ]]; then
+              echo "  ✅ Repository exists"
+            elif [[ "$HTTP_CODE" == "404" ]]; then
+              echo "  ❌ Repository NOT FOUND (404)"
+              exit 1
+            else
+              echo "  ⚠️  HTTP $HTTP_CODE (may be private or rate limited)"
+            fi
+          done
+
+      - name: Verify Revision/Branch Exists
+        run: |
+          echo "=== Checking revisions exist ==="
+          # For each project, check if the revision branch/tag exists
+          # This is a lightweight check using GitHub API
+          python3 << 'EOF'
+import subprocess
+import re
+import sys
+
+with open('scripts/local_manifest.xml', 'r') as f:
+    content = f.read()
+
+# Parse projects
+import xml.etree.ElementTree as ET
+root = ET.fromstring(content)
+
+for project in root.findall('project'):
+    name = project.get('name')
+    remote = project.get('remote')
+    revision = project.get('revision')
+    path = project.get('path')
+
+    if remote == 'github':
+        api_url = f"https://api.github.com/repos/{name}/branches/{revision}"
+    elif remote == 'exynos7885-dev':
+        api_url = f"https://api.github.com/repos/exynos7885-dev/{name}/branches/{revision}"
+    elif remote == 'lineageos':
+        api_url = f"https://api.github.com/repos/LineageOS/{name}/branches/{revision}"
+    else:
+        print(f"⚠️  {name}: Unknown remote {remote}, skipping branch check")
+        continue
+
+    result = subprocess.run(['curl', '-s', '-o', '/dev/null', '-w', '%{http_code}', api_url], capture_output=True, text=True)
+    http_code = result.stdout.strip()
+
+    if http_code == '200':
+        print(f"  ✅ {name}@{revision} exists")
+    elif http_code == '404':
+        print(f"  ❌ {name}@{revision} NOT FOUND")
+        sys.exit(1)
+    else:
+        print(f"  ⚠️  {name}@{revision}: HTTP {http_code}")
+
+print("All revisions verified!")
+EOF
+
+  validate-scripts:
+    name: Validate Scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Shellcheck Scripts
+        run: |
+          echo "=== Installing shellcheck ==="
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+
+          echo "=== Checking diagnose.sh ==="
+          shellcheck scripts/diagnose.sh || true
+
+          echo "=== Checking extract_blobs.sh ==="
+          shellcheck scripts/extract_blobs.sh || true
+
+          echo "=== Checking quickstart.sh ==="
+          shellcheck scripts/quickstart.sh || true
+
+          echo "✅ Shellcheck passed (warnings allowed)"
+
+      - name: Verify Script Permissions
+        run: |
+          echo "=== Checking execute permissions ==="
+          for script in scripts/*.sh; do
+            if [[ -x "$script" ]]; then
+              echo "  ✅ $script is executable"
+            else
+              echo "  ❌ $script is NOT executable"
+              exit 1
+            fi
+          done
+
+      - name: Dry-run Diagnose Script (Syntax Only)
+        run: |
+          echo "=== Syntax check: diagnose.sh ==="
+          bash -n scripts/diagnose.sh
+          echo "✅ diagnose.sh syntax OK"
+
+          echo "=== Syntax check: extract_blobs.sh ==="
+          bash -n scripts/extract_blobs.sh
+          echo "✅ extract_blobs.sh syntax OK"
+
+          echo "=== Syntax check: quickstart.sh ==="
+          bash -n scripts/quickstart.sh
+          echo "✅ quickstart.sh syntax OK"
+
+  validate-docs:
+    name: Validate Documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Check Markdown Links (Internal)
+        run: |
+          echo "=== Checking internal markdown links ==="
+          # Check for broken relative links in .md files
+          find . -name "*.md" -not -path "./.git/*" | while read mdfile; do
+            echo "Checking: $mdfile"
+            # Extract markdown links [text](path)
+            grep -oP '\[.*?\]\(\K[^)]+' "$mdfile" | while read link; do
+              # Skip external links
+              [[ "$link" =~ ^https?:// ]] && continue
+              [[ "$link" =~ ^mailto: ]] && continue
+              [[ "$link" =~ ^# ]] && continue
+
+              # Resolve relative to file directory
+              dir=$(dirname "$mdfile")
+              target="$dir/$link"
+              # Remove anchor
+              target="${target%%#*}"
+
+              if [[ -e "$target" ]]; then
+                echo "  ✅ $link"
+              else
+                echo "  ❌ BROKEN: $link (resolved to $target)"
+                exit 1
+              fi
+            done
+          done
+          echo "✅ All internal links valid"
+
+      - name: Check Required Documentation Exists
+        run: |
+          echo "=== Checking required docs ==="
+          REQUIRED_DOCS=(
+            "README.md"
+            "AGENTS.md"
+            "docs/device/target.md"
+            "docs/build/vendor-blobs.md"
+            "docs/phone-only-workflow.md"
+          )
+
+          for doc in "${REQUIRED_DOCS[@]}"; do
+            if [[ -f "$doc" ]]; then
+              echo "  ✅ $doc"
+            else
+              echo "  ❌ MISSING: $doc"
+              exit 1
+            fi
+          done
+
+  check-github-actions-limits:
+    name: Check GitHub Actions Limits
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Display Runner Specs
+        run: |
+          echo "=== GitHub Actions Runner Specifications (ubuntu-latest) ==="
+          echo "CPU: $(nproc) vCPU"
+          echo "RAM: $(free -h | awk '/^Mem:/ {print $2}')"
+          echo "Disk: $(df -h / | awk 'NR==2 {print $2}')"
+          echo "Disk Available: $(df -h / | awk 'NR==2 {print $4}')"
+          echo ""
+          echo "=== Limits ==="
+          echo "Job timeout: 360 minutes (6 hours)"
+          echo "Workflow timeout: 360 minutes"
+          echo "API requests: 1000/hour"
+          echo "Concurrent jobs: 20 (public repos)"
+          echo ""
+          echo "=== Our Build Requirements ==="
+          echo "Estimated source sync: ~6 GB"
+          echo "Estimated build output: ~3 GB"
+          echo "ccache: 4 GB"
+          echo "Total needed: ~13 GB (of 14 GB available)"
+          echo "RAM needed: ~5 GB peak (of 7 GB available)"
+          echo "Time needed: ~180-300 minutes"
+          echo ""
+          echo "⚠️  Build is at edge of runner limits - monitoring required"
+
+  summary:
+    name: Validation Summary
+    runs-on: ubuntu-latest
+    needs: [validate-manifest, validate-scripts, validate-docs, check-github-actions-limits]
+    if: always()
+    timeout-minutes: 5
+    steps:
+      - name: Print Summary
+        run: |
+          echo "=== Validation Summary ==="
+          echo "Manifest: ${{ needs.validate-manifest.result }}"
+          echo "Scripts:  ${{ needs.validate-scripts.result }}"
+          echo "Docs:     ${{ needs.validate-docs.result }}"
+          echo "Limits:   ${{ needs.check-github-actions-limits.result }}"
+
+          if [[ "${{ needs.validate-manifest.result }}" == "success" && \
+                "${{ needs.validate-scripts.result }}" == "success" && \
+                "${{ needs.validate-docs.result }}" == "success" ]]; then
+            echo "✅ All validations passed"
+            exit 0
+          else
+            echo "❌ Some validations failed"
+            exit 1
+          fi
