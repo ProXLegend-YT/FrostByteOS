@@ -89,18 +89,14 @@ jobs:
       - name: Verify Revision/Branch Exists
         run: |
           echo "=== Checking revisions exist ==="
-          # For each project, check if the revision branch/tag exists
-          # This is a lightweight check using GitHub API
-          python3 << 'EOF'
+          cat > /tmp/check_revisions.py << 'PYEOF'
 import subprocess
-import re
 import sys
+import xml.etree.ElementTree as ET
 
 with open('scripts/local_manifest.xml', 'r') as f:
     content = f.read()
 
-# Parse projects
-import xml.etree.ElementTree as ET
 root = ET.fromstring(content)
 
 for project in root.findall('project'):
@@ -131,7 +127,8 @@ for project in root.findall('project'):
         print(f"  ⚠️  {name}@{revision}: HTTP {http_code}")
 
 print("All revisions verified!")
-EOF
+PYEOF
+          python3 /tmp/check_revisions.py
 
   validate-scripts:
     name: Validate Scripts
@@ -172,16 +169,13 @@ EOF
       - name: Dry-run Diagnose Script (Syntax Only)
         run: |
           echo "=== Syntax check: diagnose.sh ==="
-          bash -n scripts/diagnose.sh
-          echo "✅ diagnose.sh syntax OK"
+          bash -n scripts/diagnose.sh && echo "✅ diagnose.sh syntax OK"
 
           echo "=== Syntax check: extract_blobs.sh ==="
-          bash -n scripts/extract_blobs.sh
-          echo "✅ extract_blobs.sh syntax OK"
+          bash -n scripts/extract_blobs.sh && echo "✅ extract_blobs.sh syntax OK"
 
           echo "=== Syntax check: quickstart.sh ==="
-          bash -n scripts/quickstart.sh
-          echo "✅ quickstart.sh syntax OK"
+          bash -n scripts/quickstart.sh && echo "✅ quickstart.sh syntax OK"
 
   validate-docs:
     name: Validate Documentation
