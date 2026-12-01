@@ -74,6 +74,7 @@ jobs:
           echo "Once uploaded, use the 'download' action in this workflow."
 
       - name: Download Vendor Blobs for Build
+        id: download-blobs
         if: github.event.inputs.action == 'download'
         env:
           BLOB_VERSION: ${{ github.event.inputs.blob_version }}
@@ -127,8 +128,6 @@ jobs:
             "vendor/lib64/hw/gralloc.exynos5.so"
             "vendor/lib64/libGLES_mali.so"
             "vendor/lib64/hw/nfc_nci.universal7885.so"
-            "vendor/lib64/hw/touchscreen.exynos5.so"
-            "vendor/firmware/sec_touchscreen.fw"
           )
 
           ALL_OK=true

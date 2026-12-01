@@ -39,6 +39,11 @@ cat > "${OUTDIR}/proprietary-files.txt" << 'EOF'
 # FrostByteOS a7y18lte proprietary files list
 # Generated from device + exynos7885-common trees
 # Format: src:dst[:permission]
+#
+# NOTE: This is a BEST-EFFORT reference list. Many filenames are inferred from
+# Exynos platform conventions and may not exist on a real SM-A750F device.
+# The scan step (step 5) will discover additional files present on the device.
+# Entries marked "# VERIFY" should be confirmed against actual device contents.
 
 # Graphics / GPU (Mali-G71)
 vendor/lib64/hw/gralloc.exynos5.so
@@ -112,12 +117,12 @@ vendor/lib/libnfc_nci_jni.so
 vendor/etc/libnfc-nci.conf
 vendor/etc/libnfc-nxp.conf
 
-# Touchscreen (IST40XX / sec_touchscreen)
-vendor/lib64/hw/touchscreen.exynos5.so
-vendor/lib64/libsec_touchscreen.so
-vendor/lib/hw/touchscreen.exynos5.so
-vendor/lib/libsec_touchscreen.so
+# Touchscreen (IST40XX kernel driver — no userspace HAL .so needed)
+# VERIFY: firmware path may be /vendor/firmware/tsp_imagis/ist40xx.fw instead
+vendor/firmware/tsp_imagis/ist40xx.fw
+# VERIFY: alternate path
 vendor/firmware/sec_touchscreen.fw
+# VERIFY: alternate name
 vendor/firmware/ist40xx_fw.bin
 
 # Thermal / Power
@@ -192,22 +197,25 @@ vendor/lib/libOMX.Exynos.MPEG4.Encoder.so
 vendor/lib/libMcTunnel.so
 
 # Bluetooth
+# VERIFY: bluetooth.exynos5.so may not exist on Exynos 7885
 vendor/lib64/hw/bluetooth.exynos5.so
 vendor/lib64/libbt-vendor.so
 vendor/lib64/libbt-utils.so
+# VERIFY: bluetooth.exynos5.so may not exist on Exynos 7885
 vendor/lib/hw/bluetooth.exynos5.so
 vendor/lib/libbt-vendor.so
 vendor/lib/libbt-utils.so
 
 # WiFi
+# VERIFY: wifi.exynos5.so may not exist on Exynos 7885
 vendor/lib64/hw/wifi.exynos5.so
 vendor/lib64/libwifi-hal.so
 vendor/lib64/libwpa_client.so
+# VERIFY: wifi.exynos5.so may not exist on Exynos 7885
 vendor/lib/hw/wifi.exynos5.so
 vendor/lib/libwifi-hal.so
 vendor/lib/libwpa_client.so
 vendor/firmware/wlan/cfg80211.bin
-vendor/firmware/wlan/WCNSS_qcom_cfg.ini
 
 # Lights / Vibrator
 vendor/lib64/hw/lights.exynos5.so
@@ -215,13 +223,11 @@ vendor/lib64/hw/vibrator.exynos5.so
 vendor/lib/hw/lights.exynos5.so
 vendor/lib/hw/vibrator.exynos5.so
 
-# IR / Consumer IR
-vendor/lib64/hw/consumerir.exynos5.so
-vendor/lib/hw/consumerir.exynos5.so
-
 # Health / Battery
+# VERIFY: health.exynos5.so may not exist on Exynos 7885
 vendor/lib64/hw/health.exynos5.so
 vendor/lib64/libhealthhal.so
+# VERIFY: health.exynos5.so may not exist on Exynos 7885
 vendor/lib/hw/health.exynos5.so
 vendor/lib/libhealthhal.so
 
@@ -264,16 +270,16 @@ while IFS= read -r line; do
   # Skip comments and empty lines
   [[ -z "${line}" || "${line}" =~ ^# ]] && continue
 
-  src="/vendor/${line}"
-  dst="${OUTDIR}/vendor/${line}"
+  src="/${line}"
+  dst="${OUTDIR}/${line}"
   mkdir -p "$(dirname "${dst}")"
 
   if su -c "test -f ${src}"; then
     run "su -c 'cp ${src} ${dst}'"
-    ((EXTRACTED++))
+    EXTRACTED=$((EXTRACTED + 1))
   else
     log "MISSING: ${src}"
-    ((MISSING++))
+    MISSING=$((MISSING + 1))
   fi
 done < "${OUTDIR}/proprietary-files.txt"
 
@@ -284,11 +290,11 @@ log "--- Scanning for Additional Vendor Files ---"
 su -c "find /vendor -type f \( -name '*.so' -o -name '*.fw' -o -name '*.bin' -o -name '*.conf' -o -name '*.xml' \) 2>/dev/null" | \
 while IFS= read -r f; do
   rel="${f#/vendor/}"
-  if ! grep -q "^${rel}$" "${OUTDIR}/proprietary-files.txt" 2>/dev/null; then
+  if ! grep -q "^vendor/${rel}$" "${OUTDIR}/proprietary-files.txt" 2>/dev/null; then
     dst="${OUTDIR}/vendor/${rel}"
     mkdir -p "$(dirname "${dst}")"
     run "su -c 'cp ${f} ${dst}'"
-    echo "${rel}" >> "${OUTDIR}/proprietary-files-additional.txt"
+    echo "vendor/${rel}" >> "${OUTDIR}/proprietary-files-additional.txt"
   fi
 done
 

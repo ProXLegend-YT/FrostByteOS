@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  FrostByteOS Icy-Blue Accent Theme Overlay (frameworks/base/core/res)
+  Uses verified LineageOS 18.1 resource names from colors_device_defaults.xml
+-->
+<resources>
+    <color name="accent_device_default_light">#0096C7</color>
+    <color name="accent_device_default_dark">#48CAE4</color>
+    <color name="accent_device_default">@color/accent_device_default_light</color>
+</resources>

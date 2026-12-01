@@ -1,0 +1,43 @@
+# FrostByteOS runtime configuration for Samsung Galaxy A7 2018 (a7y18lte)
+# Installed to /vendor/etc/init/init.frostbyte.rc
+#
+# All performance tuning here is bounded, reversible, and preserves thermal
+# protection, SELinux enforcement, and stock safety limits.
+
+on post-fs-data
+    # Permissions for GPU & memory bus nodes used by PowerHAL and Gaming Mode
+    chown system system /sys/kernel/gpu/gpu_min_clock
+    chmod 0664 /sys/kernel/gpu/gpu_min_clock
+    chown system system /sys/devices/platform/11500000.mali/power_policy
+    chmod 0664 /sys/devices/platform/11500000.mali/power_policy
+    chown system system /sys/devices/platform/17000010.devfreq_mif/devfreq/17000010.devfreq_mif/scaling_devfreq_min
+    chmod 0664 /sys/devices/platform/17000010.devfreq_mif/devfreq/17000010.devfreq_mif/scaling_devfreq_min
+
+    # Optimize VM for 1.5 GB ZRAM swap on 4 GB RAM device
+    write /proc/sys/vm/page-cluster 0
+    write /proc/sys/vm/swappiness 100
+
+on boot
+    # Default to Balanced mode on first boot if unset
+    setprop persist.frostbyte.game_mode 0
+
+# Fix NFC HAL crash-loop on SM-A750F (model has no NFC hardware; FN/GN keep NFC)
+on property:ro.boot.product.model=SM-A750F
+    stop vendor.nfc_hal_service
+    stop nfc_hal_service
+
+# FrostByte Balanced Mode (default)
+on property:persist.frostbyte.game_mode=0
+    write /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq 449000
+    write /sys/devices/system/cpu/cpu6/cpufreq/scaling_min_freq 936000
+    write /sys/kernel/gpu/gpu_min_clock 343000
+    write /sys/devices/platform/11500000.mali/power_policy coarse_demand
+    write /sys/devices/platform/17000010.devfreq_mif/devfreq/17000010.devfreq_mif/scaling_devfreq_min 420000
+
+# FrostByte Gaming Mode (reversible; keeps thermal throttling & SELinux active)
+on property:persist.frostbyte.game_mode=1
+    write /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq 839000
+    write /sys/devices/system/cpu/cpu6/cpufreq/scaling_min_freq 1144000
+    write /sys/kernel/gpu/gpu_min_clock 676000
+    write /sys/devices/platform/11500000.mali/power_policy always_on
+    write /sys/devices/platform/17000010.devfreq_mif/devfreq/17000010.devfreq_mif/scaling_devfreq_min 1014000

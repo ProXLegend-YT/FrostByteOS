@@ -6,6 +6,14 @@
 name: Test Build Environment
 
 on:
+  workflow_call:
+    inputs:
+      skip_sync:
+        description: 'Skip repo sync (use cached sources)'
+        required: false
+        default: false
+        type: boolean
+
   workflow_dispatch:
     inputs:
       skip_sync:
@@ -36,6 +44,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - name: Checkout FrostByteOS Repository
+        uses: actions/checkout@v4
+
       # ═══════════════════════════════════════════════════════════════
       # 1. FREE DISK SPACE
       # ═══════════════════════════════════════════════════════════════
@@ -109,7 +120,7 @@ jobs:
           cat .repo/local_manifests/frostbyteos.xml
 
       - name: Sync Sources (Minimal - Device Tree Only)
-        if: github.event.inputs.skip_sync != 'true'
+        if: inputs.skip_sync != true
         run: |
           cd ~/android/lineage
           # Sync only the device/kernel/vendor projects we need
@@ -123,14 +134,14 @@ jobs:
             -c \
             device/samsung/a7y18lte \
             device/samsung/exynos7885-common \
-            kernel/samsung/universal7885 \
+            kernel/samsung/exynos7885 \
             vendor/samsung/exynos7885-common \
             2>&1 | tail -50
 
           echo "=== Sync complete ==="
           du -sh .repo
           du -sh device/samsung/a7y18lte 2>/dev/null || echo "device tree not synced"
-          du -sh kernel/samsung/universal7885 2>/dev/null || echo "kernel not synced"
+          du -sh kernel/samsung/exynos7885 2>/dev/null || echo "kernel not synced"
 
       - name: Verify Source Structure
         run: |
@@ -162,15 +173,28 @@ jobs:
           fi
 
           # Check kernel
-          if [[ -f "kernel/samsung/universal7885/Makefile" ]]; then
-            echo "✅ kernel/samsung/universal7885/Makefile"
-            head -5 kernel/samsung/universal7885/Makefile
+          if [[ -f "kernel/samsung/exynos7885/Makefile" ]]; then
+            echo "✅ kernel/samsung/exynos7885/Makefile"
+            head -5 kernel/samsung/exynos7885/Makefile
           else
-            echo "❌ MISSING: kernel/samsung/universal7885/Makefile"
+            echo "❌ MISSING: kernel/samsung/exynos7885/Makefile"
+            exit 1
+          fi
+
+          # Check vendor
+          if [[ -f "vendor/samsung/exynos7885-common/exynos7885-common-vendor.mk" ]]; then
+            echo "✅ vendor/samsung/exynos7885-common/exynos7885-common-vendor.mk"
+          else
+            echo "❌ MISSING: vendor/samsung/exynos7885-common/exynos7885-common-vendor.mk"
             exit 1
           fi
 
           echo "✅ All critical source files present"
+
+      - name: Test Apply FrostByteOS Enhancements
+        run: |
+          cd ~/android/lineage
+          bash "${{ github.workspace }}/frostbyte/apply_frostbyte.sh" ~/android/lineage
 
       # ═══════════════════════════════════════════════════════════════
       # 4. TEST VENDOR BLOB EXTRACTION (Simulated)

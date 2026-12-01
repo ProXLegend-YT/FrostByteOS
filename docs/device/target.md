@@ -21,12 +21,15 @@
 
 ## Verified Source Repositories (LineageOS 18.1 / Android 11)
 
+FrostByteOS targets the **non-dynamic TWRP-compatible `old_*` 2023 base** while backporting verified 2025–2026 fixes (`powerhint` `cpu6` + GPU/MIF/DMA, ZRAM, SurfaceFlinger latch/triple-buffer, NFC SKU gating) via `frostbyte/apply_frostbyte.sh`. Newer 2025–2026 upstream trees (`device_samsung_a7y18lte`) switched to Retrofit Dynamic Partitions and explicitly abort in TWRP (`ro.twrp.boot`).
+
 | Component | Repository | Branch | License | Notes |
 |-----------|------------|--------|---------|-------|
-| **Device tree (a7y18lte)** | [exynos7885-dev/android_device_samsung_a7y18lte](https://github.com/exynos7885-dev/old_device_samsung_a7y18lte) | `lineage-18.1` | Apache-2.0 | Maintained by Razuuu |
-| **Common device tree (exynos7885)** | [exynos7885-dev/android_device_samsung_exynos7885-common](https://github.com/exynos7885-dev/android_device_samsung_exynos7885-common) | `lineage-18.1` | Apache-2.0 | Shared across Exynos 7885 devices |
-| **Kernel (universal7885)** | [exynos7885-dev/android_kernel_samsung_exynos7885](https://github.com/exynos7885-dev/android_kernel_samsung_exynos7885) | `lineage-18.1` | GPL-2.0 | Common kernel for Exynos 7885 |
-| **Vendor blobs (common)** | [exynos7885-dev/android_vendor_samsung_exynos7885-common](https://github.com/exynos7885-dev/android_vendor_samsung_exynos7885-common) | `lineage-18.1` | Proprietary | Extracted from stock firmware |
+| **Device tree (a7y18lte)** | [exynos7885-dev/old_device_samsung_a7y18lte](https://github.com/exynos7885-dev/old_device_samsung_a7y18lte) | `lineage-18.1` | Apache-2.0 | Non-dynamic TWRP-compatible base |
+| **Common device tree (exynos7885)** | [exynos7885-dev/old_device_samsung_exynos7885-common](https://github.com/exynos7885-dev/old_device_samsung_exynos7885-common) | `lineage-18.1` | Apache-2.0 | Shared across Exynos 7885 devices |
+| **Kernel (exynos7885)** | [exynos7885-dev/old_kernel_samsung_exynos7885](https://github.com/exynos7885-dev/old_kernel_samsung_exynos7885) | `lineage-18.1` | GPL-2.0 | Synced to `kernel/samsung/exynos7885` |
+| **Vendor blobs (common)** | [exynos7885-dev/old_vendor_samsung_exynos7885-common](https://github.com/exynos7885-dev/old_vendor_samsung_exynos7885-common) | `lineage-18.1` | Proprietary | Prebuilt vendor blobs matching 2023 base |
+| **Hardware / SELinux / WiFi** | `LineageOS/android_hardware_samsung`, `android_device_samsung_slsi_sepolicy`, `android_hardware_samsung_slsi_scsc_wifibt_*` | `lineage-18.1` | Apache-2.0 | Verified 200 OK |
 | **LineageOS manifest** | [LineageOS/android](https://github.com/lineageos/android/tree/lineage-18.1) | `lineage-18.1` | Apache-2.0 | Base ROM manifest |
 
 ## Alternative / Historical Sources
@@ -70,11 +73,10 @@
 
 ## Next Steps
 
-1. ✅ Source repositories identified
-2. ☐ Create local_manifest.xml for repo sync
-3. ☐ Extract vendor blobs from device via Termux
-4. ☐ Run baseline diagnostics on device
-5. ☐ Design GitHub Actions workflow (7GB RAM / 14GB disk / 6hr)
-6. ☐ Test build in CI with ccache and shallow clones
-7. ☐ Verify artifact integrity (SHA-256)
-8. ☐ Document rollback procedure
+1. ✅ Source repositories and TWRP non-dynamic partition layout verified
+2. ✅ `scripts/local_manifest.xml` fixed and verified against GitHub
+3. ✅ Baseline diagnostics captured on `SM-A750F` ([baseline-sm-a750f.md](../diagnostics/baseline-sm-a750f.md))
+4. ✅ Modular FrostByteOS enhancements created (`frostbyte/`)
+5. ☐ Trigger `Validate FrostByteOS` and `Test Build Environment` in GitHub Actions
+6. ☐ Run full ROM build (`Build FrostByteOS (a7y18lte)`) and verify runner limits / SHA-256 checksums
+7. ☐ Test built ZIP in TWRP after full backup and compare post-flash measurements against baseline

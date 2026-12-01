@@ -10,6 +10,24 @@
 name: Build FrostByteOS (a7y18lte)
 
 on:
+  workflow_call:
+    inputs:
+      build_type:
+        description: 'Build variant'
+        required: false
+        default: 'userdebug'
+        type: string
+      clean_build:
+        description: 'Clean build (no ccache)'
+        required: false
+        default: false
+        type: boolean
+      upload_artifacts:
+        description: 'Upload build artifacts'
+        required: false
+        default: true
+        type: boolean
+
   workflow_dispatch:
     inputs:
       build_type:
@@ -47,9 +65,9 @@ env:
   DEVICE: a7y18lte
   ROM: lineage
   ROM_VERSION: 18.1
-  BUILD_TYPE: ${{ github.event.inputs.build_type || 'userdebug' }}
-  CLEAN_BUILD: ${{ github.event.inputs.clean_build || 'false' }}
-  UPLOAD_ARTIFACTS: ${{ github.event.inputs.upload_artifacts || 'true' }}
+  BUILD_TYPE: ${{ inputs.build_type || 'userdebug' }}
+  CLEAN_BUILD: ${{ inputs.clean_build == true }}
+  UPLOAD_ARTIFACTS: ${{ inputs.upload_artifacts != false }}
 
   # Resource limits (runner: 7GB RAM, 14GB disk)
   CCACHE_SIZE: 4G
@@ -75,6 +93,9 @@ jobs:
     timeout-minutes: 350  # Leave 10 min buffer before 360 min hard limit
 
     steps:
+      - name: Checkout FrostByteOS Repository
+        uses: actions/checkout@v4
+
       # ═══════════════════════════════════════════════════════════════
       # 1. FREE DISK SPACE (Critical: runner has ~21GB, need ~10GB for build)
       # ═══════════════════════════════════════════════════════════════
@@ -176,15 +197,15 @@ jobs:
           du -sh .repo
 
       # ═══════════════════════════════════════════════════════════════
-      # 4. VENDOR BLOBS (User must provide - see docs/build/vendor-blobs.md)
+      # 4. VENDOR BLOBS & FROSTBYTEOS ENHANCEMENTS
       # ═══════════════════════════════════════════════════════════════
       - name: Check Vendor Blobs
         id: vendor_check
         run: |
           cd ~/android/lineage
-          if [[ -d "vendor/samsung/exynos7885-common" && -f "vendor/samsung/exynos7885-common/proprietary-files.txt" ]]; then
+          if [[ -f "vendor/samsung/exynos7885-common/exynos7885-common-vendor.mk" ]]; then
             echo "found=true" >> $GITHUB_OUTPUT
-            echo "Vendor blobs found"
+            echo "Vendor blobs found in vendor/samsung/exynos7885-common"
             ls vendor/samsung/exynos7885-common/ | head -20
           else
             echo "found=false" >> $GITHUB_OUTPUT
@@ -192,16 +213,10 @@ jobs:
             echo "See docs/build/vendor-blobs.md for extraction instructions."
           fi
 
-      - name: Extract Vendor Blobs (if present)
-        if: steps.vendor_check.outputs.found == 'true'
+      - name: Apply FrostByteOS Enhancements
         run: |
           cd ~/android/lineage
-          # Run extract script from device tree
-          if [[ -f "device/samsung/a7y18lte/extract-files.sh" ]]; then
-            bash device/samsung/a7y18lte/extract-files.sh 2>&1 | tail -30
-          elif [[ -f "device/samsung/exynos7885-common/extract-files.sh" ]]; then
-            bash device/samsung/exynos7885-common/extract-files.sh 2>&1 | tail -30
-          fi
+          bash "${{ github.workspace }}/frostbyte/apply_frostbyte.sh" ~/android/lineage
 
       # ═══════════════════════════════════════════════════════════════
       # 5. BUILD
@@ -237,6 +252,7 @@ jobs:
           ccache -s
 
       - name: Verify Build Artifacts
+        id: verify_build
         run: |
           cd ~/android/lineage
           OUT_DIR="out/target/product/${{ env.DEVICE }}"
@@ -245,12 +261,21 @@ jobs:
           ls -la ${OUT_DIR}/*.img 2>/dev/null || echo "No IMG found"
           ls -la ${OUT_DIR}/recovery.img 2>/dev/null || echo "No recovery.img"
 
-          # Check for success marker
-          if [[ -f ${OUT_DIR}/lineage-*-${{ env.DEVICE }}.zip ]]; then
+          # Check for success marker and verify TWRP compatibility inside output ZIP
+          shopt -s nullglob
+          ZIPS=( "${OUT_DIR}"/lineage-*-${{ env.DEVICE }}.zip )
+          if [[ ${#ZIPS[@]} -gt 0 && -f "${ZIPS[0]}" ]]; then
+            ZIP_PATH="${ZIPS[0]}"
+            echo "=== Verifying output ZIP is TWRP-compatible ==="
+            if unzip -p "${ZIP_PATH}" META-INF/com/google/android/updater-script | grep -qE 'ro\.twrp\.boot|retrofit_dynamic_partitions'; then
+              echo "❌ Output ZIP contains dynamic partition / TWRP-abort rules!"
+              echo "success=false" >> $GITHUB_OUTPUT
+              exit 1
+            fi
+            echo "✅ Output ZIP updater-script is TWRP-compatible"
             echo "success=true" >> $GITHUB_OUTPUT
-            ZIP_PATH=$(ls ${OUT_DIR}/lineage-*-${{ env.DEVICE }}.zip)
             echo "zip_path=${ZIP_PATH}" >> $GITHUB_OUTPUT
-            echo "zip_name=$(basename ${ZIP_PATH})" >> $GITHUB_OUTPUT
+            echo "zip_name=$(basename "${ZIP_PATH}")" >> $GITHUB_OUTPUT
           else
             echo "success=false" >> $GITHUB_OUTPUT
           fi

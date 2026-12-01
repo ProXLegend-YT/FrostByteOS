@@ -1,24 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   FrostByteOS local manifest for Samsung Galaxy A7 (2018) - a7y18lte
-  LineageOS 18.1 / Android 11
+  LineageOS 18.1 / Android 11 (TWRP-compatible non-dynamic partition base)
 
-  Usage:
-    1. repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --git-lfs
+  Usage (see .github/workflows/build.yml for exact repo init/sync flags):
+    1. repo init against LineageOS/android branch lineage-18.1 with git-lfs
     2. mkdir -p .repo/local_manifests
     3. cp scripts/local_manifest.xml .repo/local_manifests/frostbyteos.xml
-    4. repo sync -j$(nproc) --force-sync --no-clone-bundle --no-tags
+    4. repo sync with force-sync, no-clone-bundle, no-tags
 
-  Sources: exynos7885-dev organization (public 2023 trees)
-  Maintainer: Razuuu (original), A2L5E0X1 (current)
+  Note: Targets the non-dynamic partition base (old_device_samsung_*) so builds
+  remain directly flashable via standard TWRP without Retrofit Dynamic Partitions.
+  FrostByteOS optimizations and fixes are applied on top via frostbyte/apply_frostbyte.sh.
 -->
 <manifest>
   <!-- Remote definitions -->
-  <remote name="github" fetch="https://github.com" />
   <remote name="exynos7885-dev" fetch="https://github.com/exynos7885-dev" />
   <remote name="lineageos" fetch="https://github.com/LineageOS" />
 
-  <!-- Device tree: a7y18lte (Samsung Galaxy A7 2018) -->
+  <!-- Device tree: a7y18lte (Samsung Galaxy A7 2018, non-dynamic TWRP base) -->
   <project path="device/samsung/a7y18lte"
            name="old_device_samsung_a7y18lte"
            remote="exynos7885-dev"
@@ -26,79 +26,42 @@
 
   <!-- Common device tree: Exynos 7885 SoC family -->
   <project path="device/samsung/exynos7885-common"
-           name="android_device_samsung_exynos7885-common"
+           name="old_device_samsung_exynos7885-common"
            remote="exynos7885-dev"
            revision="lineage-18.1" />
 
-  <!-- Kernel: Common Exynos 7885 kernel (universal7885) -->
-  <project path="kernel/samsung/universal7885"
-           name="android_kernel_samsung_exynos7885"
+  <!-- Kernel: Common Exynos 7885 kernel (must match TARGET_KERNEL_SOURCE := kernel/samsung/exynos7885) -->
+  <project path="kernel/samsung/exynos7885"
+           name="old_kernel_samsung_exynos7885"
            remote="exynos7885-dev"
            revision="lineage-18.1" />
 
   <!-- Vendor blobs: Common Exynos 7885 proprietary files -->
   <project path="vendor/samsung/exynos7885-common"
-           name="android_vendor_samsung_exynos7885-common"
+           name="old_vendor_samsung_exynos7885-common"
            remote="exynos7885-dev"
            revision="lineage-18.1" />
 
-  <!-- Hardware: Samsung SLSI (exynos graphics/display) -->
-  <project path="hardware/samsung_slsi-linaro/exynos7885"
-           name="android_hardware_samsung_slsi-linaro_exynos7885"
+  <!-- Hardware: Samsung common (mkbootimg.mk, power-libperfmgr, livedisplay, doze) -->
+  <project path="hardware/samsung"
+           name="android_hardware_samsung"
            remote="lineageos"
            revision="lineage-18.1" />
 
-  <project path="hardware/samsung_slsi-linaro/config"
-           name="android_hardware_samsung_slsi-linaro_config"
+  <!-- SELinux: Samsung SLSI common policies -->
+  <project path="device/samsung_slsi/sepolicy"
+           name="android_device_samsung_slsi_sepolicy"
            remote="lineageos"
            revision="lineage-18.1" />
 
-  <!-- Hardware: Samsung OpenGL/Vulkan (Mali-G71) -->
-  <project path="hardware/samsung_slsi-linaro/graphics"
-           name="android_hardware_samsung_slsi-linaro_graphics"
+  <!-- Hardware: Samsung SLSI SCSC WiFi/BT HAL & wpa_supplicant lib -->
+  <project path="hardware/samsung_slsi/scsc_wifibt/wpa_supplicant_lib"
+           name="android_hardware_samsung_slsi_scsc_wifibt_wpa_supplicant_lib"
            remote="lineageos"
            revision="lineage-18.1" />
 
-  <!-- Hardware: Samsung Audio -->
-  <project path="hardware/samsung_slsi-linaro/audio"
-           name="android_hardware_samsung_slsi-linaro_audio"
+  <project path="hardware/samsung_slsi/scsc_wifibt/wifi_hal"
+           name="android_hardware_samsung_slsi_scsc_wifibt_wifi_hal"
            remote="lineageos"
            revision="lineage-18.1" />
-
-  <!-- Hardware: Samsung Camera -->
-  <project path="hardware/samsung_slsi-linaro/camera"
-           name="android_hardware_samsung_slsi-linaro_camera"
-           remote="lineageos"
-           revision="lineage-18.1" />
-
-  <!-- Hardware: Samsung SLSI Media (codec) -->
-  <project path="hardware/samsung_slsi-linaro/media"
-           name="android_hardware_samsung_slsi-linaro_media"
-           remote="lineageos"
-           revision="lineage-18.1" />
-
-  <!-- Hardware: Samsung NFC (addresses reported NFC crash) -->
-  <project path="hardware/samsung_slsi-linaro/nfc"
-           name="android_hardware_samsung_slsi-linaro_nfc"
-           remote="lineageos"
-           revision="lineage-18.1" />
-
-  <!-- Hardware: Samsung Sensors -->
-  <project path="hardware/samsung_slsi-linaro/sensors"
-           name="android_hardware_samsung_slsi-linaro_sensors"
-           remote="lineageos"
-           revision="lineage-18.1" />
-
-  <!-- Hardware: Samsung Power / Thermal -->
-  <project path="hardware/samsung_slsi-linaro/power"
-           name="android_hardware_samsung_slsi-linaro_power"
-           remote="lineageos"
-           revision="lineage-18.1" />
-
-  <!-- Kernel prebuilts (if needed for Clang) -->
-  <project path="prebuilts/clang/host/linux-x86/clang-r416183b"
-           name="platform/prebuilts/clang/host/linux-x86/clang-r416183b"
-           remote="lineageos"
-           revision="lineage-18.1"
-           groups="notdefault" />
 </manifest>

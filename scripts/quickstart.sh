@@ -73,5 +73,3 @@ echo "2. Extract blobs:   ./scripts/extract_blobs.sh (needs root)"
 echo "3. Upload blobs to GitHub Release or file host"
 echo "4. Trigger build via GitHub Actions web UI or: gh workflow run ..."
 echo "5. Monitor: gh run watch"
-EOF
-chmod +x "${REPO_DIR}/scripts/quickstart.sh"

@@ -32,59 +32,80 @@ jobs:
       - name: Verify Remote Repositories Exist
         run: |
           echo "=== Checking remote repositories ==="
-          # Extract project URLs from manifest
-          grep -oP 'remote="\K[^"]+' scripts/local_manifest.xml | sort -u | while read remote; do
-            case $remote in
-              github)
-                BASE="https://github.com"
-                ;;
-              exynos7885-dev)
-                BASE="https://github.com/exynos7885-dev"
-                ;;
-              lineageos)
-                BASE="https://github.com/LineageOS"
-                ;;
-              *)
-                echo "Unknown remote: $remote"
-                continue
-                ;;
-            esac
-            echo "Remote $remote -> $BASE"
-          done
+          cat > /tmp/check_repos.py << 'PYEOF'
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
 
-          # Check each project
-          grep -oP 'name="\K[^"]+' scripts/local_manifest.xml | while read repo; do
-            # Determine remote for this project
-            PROJECT_LINE=$(grep -B5 "name=\"$repo\"" scripts/local_manifest.xml | grep 'remote=' | head -1)
-            REMOTE=$(echo "$PROJECT_LINE" | sed -n 's/.*remote="\([^"]*\)".*/\1/p')
+MANIFEST = 'scripts/local_manifest.xml'
 
-            case $REMOTE in
-              github)
-                URL="https://github.com/$repo"
-                ;;
-              exynos7885-dev)
-                URL="https://github.com/exynos7885-dev/$repo"
-                ;;
-              lineageos)
-                URL="https://github.com/LineageOS/$repo"
-                ;;
-              *)
-                echo "⚠️  Unknown remote for $repo, skipping check"
-                continue
-                ;;
-            esac
+# Map remote names to GitHub base URLs (org or user level)
+REMOTE_URL_MAP = {
+    'github':        'https://github.com',
+    'exynos7885-dev': 'https://github.com/exynos7885-dev',
+    'lineageos':     'https://github.com/LineageOS',
+}
 
-            echo "Checking: $URL"
-            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "$URL" || echo "000")
-            if [[ "$HTTP_CODE" == "200" ]]; then
-              echo "  ✅ Repository exists"
-            elif [[ "$HTTP_CODE" == "404" ]]; then
-              echo "  ❌ Repository NOT FOUND (404)"
-              exit 1
-            else
-              echo "  ⚠️  HTTP $HTTP_CODE (may be private or rate limited)"
-            fi
-          done
+tree = ET.parse(MANIFEST)
+root = tree.getroot()
+
+failed = []
+warned = []
+
+for project in root.findall('project'):
+    name   = project.get('name')
+    remote = project.get('remote')
+    groups = project.get('groups', '')
+
+    # Skip projects in the 'notdefault' group (e.g. clang prebuilts
+    # whose AOSP-style paths don't map to real GitHub repos).
+    if 'notdefault' in [g.strip() for g in groups.split(',') if g.strip()]:
+        print(f"  ⏭️  {name}: in 'notdefault' group, skipping")
+        continue
+
+    base = REMOTE_URL_MAP.get(remote)
+    if base is None:
+        print(f"  ⚠️  {name}: unknown remote '{remote}', skipping")
+        warned.append(name)
+        continue
+
+    # Build the full URL (for 'github', name contains "org/repo";
+    # for other remotes, base already contains the org).
+    url = f"{base}/{name}"
+
+    print(f"Checking: {url}")
+    try:
+        result = subprocess.run(
+            ['curl', '-s', '-o', '/dev/null', '-w', '%{http_code}', url],
+            capture_output=True, text=True, timeout=30,
+        )
+        http_code = result.stdout.strip()
+    except subprocess.TimeoutExpired:
+        http_code = 'TIMEOUT'
+
+    if http_code == '200':
+        print(f"  ✅ {name}: repository exists")
+    elif http_code == '404':
+        print(f"  ❌ {name}: NOT FOUND (404)")
+        failed.append(name)
+    elif http_code in ('429', 'TIMEOUT'):
+        print(f"  ⚠️  {name}: HTTP {http_code} (rate limited or timeout, skipping)")
+        warned.append(name)
+    else:
+        print(f"  ⚠️  {name}: HTTP {http_code} (may be private or rate limited)")
+        warned.append(name)
+
+# Summary
+print()
+if warned:
+    print(f"⚠️  {len(warned)} repo(s) could not be verified: {', '.join(warned)}")
+if failed:
+    print(f"❌ {len(failed)} repo(s) not found: {', '.join(failed)}")
+    sys.exit(1)
+else:
+    print("✅ All verifiable repositories exist")
+PYEOF
+          python3 /tmp/check_repos.py
 
       - name: Verify Revision/Branch Exists
         run: |
@@ -104,6 +125,11 @@ for project in root.findall('project'):
     remote = project.get('remote')
     revision = project.get('revision')
     path = project.get('path')
+    groups = project.get('groups', '')
+
+    if 'notdefault' in [g.strip() for g in groups.split(',') if g.strip()]:
+        print(f"  ⏭️  {name}: in 'notdefault' group, skipping")
+        continue
 
     if remote == 'github':
         api_url = f"https://api.github.com/repos/{name}/branches/{revision}"
@@ -157,7 +183,7 @@ PYEOF
       - name: Verify Script Permissions
         run: |
           echo "=== Checking execute permissions ==="
-          for script in scripts/*.sh; do
+          for script in scripts/*.sh frostbyte/apply_frostbyte.sh frostbyte/bin/frostbyte-mode; do
             if [[ -x "$script" ]]; then
               echo "  ✅ $script is executable"
             else
@@ -166,16 +192,18 @@ PYEOF
             fi
           done
 
-      - name: Dry-run Diagnose Script (Syntax Only)
+      - name: Dry-run Scripts & Configs (Syntax Only)
         run: |
-          echo "=== Syntax check: diagnose.sh ==="
-          bash -n scripts/diagnose.sh && echo "✅ diagnose.sh syntax OK"
+          for script in scripts/diagnose.sh scripts/extract_blobs.sh scripts/quickstart.sh frostbyte/apply_frostbyte.sh frostbyte/bin/frostbyte-mode; do
+            echo "=== Syntax check: $script ==="
+            bash -n "$script" && echo "✅ $script syntax OK"
+          done
 
-          echo "=== Syntax check: extract_blobs.sh ==="
-          bash -n scripts/extract_blobs.sh && echo "✅ extract_blobs.sh syntax OK"
+          echo "=== JSON check: frostbyte/configs/powerhint.json ==="
+          python3 -c "import json; json.load(open('frostbyte/configs/powerhint.json'))" && echo "✅ powerhint.json valid"
 
-          echo "=== Syntax check: quickstart.sh ==="
-          bash -n scripts/quickstart.sh && echo "✅ quickstart.sh syntax OK"
+          echo "=== XML check: frostbyte overlay ==="
+          find frostbyte/overlay -name "*.xml" -exec xmllint --noout {} + && echo "✅ overlay XMLs valid"
 
   validate-docs:
     name: Validate Documentation

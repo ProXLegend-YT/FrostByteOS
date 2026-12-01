@@ -1,0 +1,12 @@
+# FrostByteOS vendor property enhancements for Exynos 7885 (a7y18lte)
+# Appended to device/samsung/exynos7885-common/vendor.prop by frostbyte/apply_frostbyte.sh
+#
+# Targets verified SurfaceFlinger frame-pacing and media gaps observed on
+# baseline lineage-18.1-20231126-UNOFFICIAL-a7y18lte (SM-A750F):
+# - Allow SurfaceFlinger to latch unsignaled buffers to prevent video/GIF/UI stalls
+# - Enable triple-buffering acquired frames (matches 2026 exynos7885-common)
+# - Ensure Android sync framework is enabled for SurfaceFlinger
+
+debug.sf.latch_unsignaled=1
+ro.surface_flinger.max_frame_buffer_acquired_buffers=3
+ro.surface_flinger.running_without_sync_framework=false

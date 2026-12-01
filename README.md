@@ -46,11 +46,10 @@ Before using any downloaded package:
 ## Development roadmap
 
 ### Phase 0 — Establish a safe baseline
-- [ ] Record exact model number, device codename, bootloader revision, vendor/build fingerprint, Android version, kernel version, recovery, and partition layout.
-- [ ] Record current ROM and firmware provenance, including download URLs and checksums where available.
-- [ ] Inventory available source repositories and their branches/tags.
-- [ ] Identify licenses and redistribution requirements for every source and binary.
-- [ ] Save baseline logs and measurements before changing anything.
+- [x] Record exact model number (`SM-A750F`), device codename (`a7y18lte`), bootloader revision (`A750FXXU5CVG1`), Android version (11), kernel version (`4.4.177-g084789075b22`), and non-dynamic partition layout ([baseline-sm-a750f.md](docs/diagnostics/baseline-sm-a750f.md)).
+- [x] Inventory available source repositories and their branches/tags ([target.md](docs/device/target.md)).
+- [x] Identify licenses and redistribution requirements ([licenses.md](docs/compatibility/licenses.md)).
+- [x] Save baseline device observations before changing anything.
 
 ### Phase 1 — Diagnose device issues
 - [ ] Reproduce touch delay with a documented test procedure.
