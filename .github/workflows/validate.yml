@@ -47,7 +47,7 @@ jobs:
 
           # Map remote names to GitHub base URLs (org or user level)
           REMOTE_URL_MAP = {
-              'github':        'https://github.com',
+              'github-org':    'https://github.com',
               'exynos7885-dev': 'https://github.com/exynos7885-dev',
               'lineageos':     'https://github.com/LineageOS',
           }

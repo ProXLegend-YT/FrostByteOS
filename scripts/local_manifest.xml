@@ -19,7 +19,7 @@
   <!-- Remote definitions -->
   <remote name="exynos7885-dev" fetch="https://github.com/exynos7885-dev" />
   <remote name="lineageos" fetch="https://github.com/LineageOS" />
-  <remote name="github" fetch="https://github.com" />
+  <remote name="github-org" fetch="https://github.com" />
 
   <!-- Device tree: a7y18lte (Samsung Galaxy A7 2018, non-dynamic TWRP base) -->
   <project path="device/samsung/a7y18lte"
