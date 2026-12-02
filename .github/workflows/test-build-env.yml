@@ -144,9 +144,7 @@ jobs:
             device/samsung_slsi/sepolicy \
             hardware/samsung_slsi/scsc_wifibt/wpa_supplicant_lib \
             hardware/samsung_slsi/scsc_wifibt/wifi_hal \
-            hardware/samsung_slsi/scsc_wifibt/bt_hal \
             hardware/samsung_slsi/exynos \
-            hardware/samsung_slsi/libdisplay \
             hardware/samsung_slsi/openmax \
             2>&1 | tail -50
 
@@ -154,6 +152,8 @@ jobs:
           du -sh .repo
           du -sh device/samsung/a7y18lte 2>/dev/null || echo "device tree not synced"
           du -sh kernel/samsung/exynos7885 2>/dev/null || echo "kernel not synced"
+          # Verify device tree has content
+          ls -la device/samsung/a7y18lte/ 2>/dev/null | head -10
 
       - name: Verify Source Structure
         run: |
