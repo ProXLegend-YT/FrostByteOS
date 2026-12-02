@@ -68,21 +68,9 @@
            remote="lineageos"
            revision="lineage-18.1" />
 
-  <!-- Hardware: Samsung SLSI SCSC Bluetooth HAL -->
-  <project path="hardware/samsung_slsi/scsc_wifibt/bt_hal"
-           name="android_hardware_samsung_slsi_scsc_wifibt_bt_hal"
-           remote="lineageos"
-           revision="lineage-18.1" />
-
   <!-- Hardware: Samsung SLSI Exynos common (gralloc, hwc, etc.) -->
   <project path="hardware/samsung_slsi/exynos"
            name="android_hardware_samsung_slsi_exynos"
-           remote="lineageos"
-           revision="lineage-18.1" />
-
-  <!-- Hardware: Samsung SLSI libdisplay (HDMI, etc.) -->
-  <project path="hardware/samsung_slsi/libdisplay"
-           name="android_hardware_samsung_slsi_libdisplay"
            remote="lineageos"
            revision="lineage-18.1" />
 
