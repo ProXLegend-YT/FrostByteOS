@@ -25,11 +25,24 @@ log "Output: ${OUTDIR}"
 log "--- Verifying Device ---"
 run "getprop ro.product.device"
 run "getprop ro.build.fingerprint"
+MODEL=$(getprop ro.product.model 2>/dev/null || echo "unknown")
+log "Model: ${MODEL}"
+if [[ "${MODEL}" != "SM-A750F" ]]; then
+  log "WARNING: Model is ${MODEL}, expected SM-A750F. Continuing anyway..."
+fi
 
 # 2. Mount vendor if needed
 log "--- Mounting /vendor ---"
 if ! mountpoint -q /vendor; then
-  run "su -c 'mount -o ro /dev/block/by-name/vendor /vendor 2>/dev/null || mount -o ro /dev/block/by-name/vendor_a /vendor 2>/dev/null || true'"
+  log "Attempting to mount /vendor partition..."
+  if su -c 'mount -o ro /dev/block/by-name/vendor /vendor 2>/dev/null'; then
+    log "Mounted /vendor from /dev/block/by-name/vendor"
+  elif su -c 'mount -o ro /dev/block/by-name/vendor_a /vendor 2>/dev/null'; then
+    log "Mounted /vendor from /dev/block/by-name/vendor_a"
+  else
+    log "ERROR: Failed to mount /vendor partition. Cannot extract blobs."
+    exit 1
+  fi
 fi
 run "mount | grep vendor"
 
@@ -45,7 +58,7 @@ cat > "${OUTDIR}/proprietary-files.txt" << 'EOF'
 # The scan step (step 5) will discover additional files present on the device.
 # Entries marked "# VERIFY" should be confirmed against actual device contents.
 
-# Graphics / GPU (Mali-G71)
+# Graphics / GPU (Mali-G71) - CRITICAL
 vendor/lib64/hw/gralloc.exynos5.so
 vendor/lib64/hw/gpu.exynos5.so
 vendor/lib64/libGLES_mali.so
@@ -65,7 +78,7 @@ vendor/lib/egl/libGLESv1_CM_mali.so
 vendor/lib/egl/libGLESv2_mali.so
 vendor/lib/egl/libEGL_mali.so
 
-# Display / HDMI / HWC
+# Display / HDMI / HWC - CRITICAL
 vendor/lib64/hw/hwcomposer.exynos5.so
 vendor/lib64/libhwc2on1adapter.so
 vendor/lib64/libhwc2onfbadapter.so
@@ -85,7 +98,7 @@ vendor/lib/libcamera_client.so
 vendor/lib/libcamera_metadata.so
 vendor/lib/libcameraservice.so
 
-# Audio
+# Audio - CRITICAL
 vendor/lib64/hw/audio.primary.universal7885.so
 vendor/lib64/hw/audio_policy.universal7885.so
 vendor/lib64/libaudiohal.so
@@ -107,7 +120,7 @@ vendor/lib/hw/sensors.exynos5.so
 vendor/lib/libsensorhub.so
 vendor/lib/libsensorndkbridge.so
 
-# NFC (addresses reported crash)
+# NFC (addresses reported crash on SM-A750F) - CRITICAL
 vendor/lib64/hw/nfc_nci.universal7885.so
 vendor/lib64/libnfc_nci.so
 vendor/lib64/libnfc_nci_jni.so
@@ -139,7 +152,7 @@ vendor/lib64/libgps.so
 vendor/lib/hw/gps.exynos5.so
 vendor/lib/libgps.so
 
-# Radio / Modem (Samsung Shannon)
+# Radio / Modem (Samsung Shannon) - CRITICAL
 vendor/lib64/libsec-ril.so
 vendor/lib64/libsec-ril-dsds.so
 vendor/lib64/libril.so
@@ -151,7 +164,7 @@ vendor/lib/librilutils.so
 vendor/bin/rild
 vendor/etc/rild.conf
 
-# Keymaster / Gatekeeper / Fingerprint
+# Keymaster / Gatekeeper / Fingerprint - CRITICAL
 vendor/lib64/hw/keymaster.exynos5.so
 vendor/lib64/hw/gatekeeper.exynos5.so
 vendor/lib64/hw/fingerprint.exynos5.so
@@ -176,7 +189,7 @@ vendor/lib/libwvhidl.so
 vendor/lib/libwvdrm_L3.so
 vendor/bin/hw/android.hardware.drm@1.0-service.widevine
 
-# Media / Codec (Exynos MFC)
+# Media / Codec (Exynos MFC) - CRITICAL
 vendor/lib64/hw/media.exynos5.so
 vendor/lib64/libOMX.Exynos.AVC.Decoder.so
 vendor/lib64/libOMX.Exynos.AVC.Encoder.so
@@ -266,6 +279,10 @@ log "--- Extracting Blobs from Device ---"
 EXTRACTED=0
 MISSING=0
 
+# Use a temp file to avoid subshell issues with counters
+EXTRACT_LOG="${OUTDIR}/extract_detail.log"
+> "${EXTRACT_LOG}"
+
 while IFS= read -r line; do
   # Skip comments and empty lines
   [[ -z "${line}" || "${line}" =~ ^# ]] && continue
@@ -274,11 +291,13 @@ while IFS= read -r line; do
   dst="${OUTDIR}/${line}"
   mkdir -p "$(dirname "${dst}")"
 
-  if su -c "test -f ${src}"; then
-    run "su -c 'cp ${src} ${dst}'"
+  # Use su with proper quoting
+  if su -c "test -f \"${src}\""; then
+    su -c "cp \"${src}\" \"${dst}\""
+    log "EXTRACTED: ${line}"
     EXTRACTED=$((EXTRACTED + 1))
   else
-    log "MISSING: ${src}"
+    log "MISSING: ${line}"
     MISSING=$((MISSING + 1))
   fi
 done < "${OUTDIR}/proprietary-files.txt"
@@ -287,16 +306,26 @@ log "Extracted: ${EXTRACTED}, Missing: ${MISSING}"
 
 # 5. Also extract any additional files found in /vendor that might be needed
 log "--- Scanning for Additional Vendor Files ---"
-su -c "find /vendor -type f \( -name '*.so' -o -name '*.fw' -o -name '*.bin' -o -name '*.conf' -o -name '*.xml' \) 2>/dev/null" | \
+ADDITIONAL_LIST="${OUTDIR}/proprietary-files-additional.txt"
+> "${ADDITIONAL_LIST}"
+
+# Find all relevant files in /vendor
+su -c "find /vendor -type f \( -name '*.so' -o -name '*.fw' -o -name '*.bin' -o -name '*.conf' -o -name '*.xml' \) 2>/dev/null" > "${OUTDIR}/all_vendor_files.txt"
+
 while IFS= read -r f; do
   rel="${f#/vendor/}"
+  # Check if already in reference list
   if ! grep -q "^vendor/${rel}$" "${OUTDIR}/proprietary-files.txt" 2>/dev/null; then
     dst="${OUTDIR}/vendor/${rel}"
     mkdir -p "$(dirname "${dst}")"
-    run "su -c 'cp ${f} ${dst}'"
-    echo "vendor/${rel}" >> "${OUTDIR}/proprietary-files-additional.txt"
+    su -c "cp \"${f}\" \"${dst}\""
+    echo "vendor/${rel}" >> "${ADDITIONAL_LIST}"
+    log "ADDITIONAL: vendor/${rel}"
   fi
-done
+done < "${OUTDIR}/all_vendor_files.txt"
+
+ADDITIONAL_COUNT=$(wc -l < "${ADDITIONAL_LIST}")
+log "Additional files extracted: ${ADDITIONAL_COUNT}"
 
 # 6. Generate setup-makefiles.sh compatible extract script
 log "--- Generating extract-vendor.sh for Build ---"
@@ -339,7 +368,9 @@ chmod +x "${OUTDIR}/extract-vendor.sh"
 
 # 7. Create vendor BoardConfig.mk fragment
 log "--- Generating BoardConfigVendor.mk ---"
-cat > "${OUTDIR}/BoardConfigVendor.mk" << 'EOF'
+# Get actual vendor security patch from device
+VENDOR_SEC_PATCH=$(getprop ro.vendor.build.security_patch 2>/dev/null || echo "2023-11-01")
+cat > "${OUTDIR}/BoardConfigVendor.mk" << EOF
 # FrostByteOS a7y18lte vendor BoardConfig fragment
 # Include from device/samsung/a7y18lte/BoardConfig.mk
 
@@ -351,7 +382,7 @@ TARGET_COPY_OUT_VENDOR := vendor
 VENDOR_PATH := vendor/samsung/exynos7885-common
 
 # SELinux
-BOARD_SEPOLICY_DIRS += $(VENDOR_PATH)/sepolicy
+BOARD_SEPOLICY_DIRS += \$(VENDOR_PATH)/sepolicy
 BOARD_SEPOLICY_DIRS += device/samsung/exynos7885-common/sepolicy/vendor
 
 # VNDK
@@ -362,13 +393,44 @@ PRODUCT_FULL_TREBLE_OVERRIDE := true
 BOARD_VNDK_RUNTIME_DISABLE := false
 
 # Vendor security patch
-VENDOR_SECURITY_PATCH := 2023-11-01
+VENDOR_SECURITY_PATCH := ${VENDOR_SEC_PATCH}
 
 # Properties
-TARGET_VENDOR_PROP += $(VENDOR_PATH)/vendor.prop
+TARGET_VENDOR_PROP += \$(VENDOR_PATH)/vendor.prop
 EOF
 
-# 8. Package for transfer
+# 8. Verify critical blobs
+log "--- Verifying Critical Blobs ---"
+CRITICAL_BLOBS=(
+  "vendor/lib64/hw/gralloc.exynos5.so"
+  "vendor/lib64/libGLES_mali.so"
+  "vendor/lib64/hw/nfc_nci.universal7885.so"
+  "vendor/lib64/hw/audio.primary.universal7885.so"
+  "vendor/lib64/hw/hwcomposer.exynos5.so"
+  "vendor/lib64/libsec-ril.so"
+  "vendor/lib64/hw/keymaster.exynos5.so"
+  "vendor/lib64/mediadrm/libwvdrmengine.so"
+  "vendor/lib64/hw/media.exynos5.so"
+  "vendor/firmware/sec_touchscreen.fw"
+)
+
+ALL_CRITICAL_OK=true
+for blob in "${CRITICAL_BLOBS[@]}"; do
+  if [[ -f "${OUTDIR}/${blob}" ]]; then
+    log "  ✅ ${blob}"
+  else
+    log "  ❌ MISSING CRITICAL: ${blob}"
+    ALL_CRITICAL_OK=false
+  fi
+done
+
+if [[ "${ALL_CRITICAL_OK}" == "true" ]]; then
+  log "✅ All critical blobs present"
+else
+  log "⚠️  Some critical blobs missing - build may fail"
+fi
+
+# 9. Package for transfer
 log "--- Packaging ---"
 run "tar -czf ${OUTDIR}.tar.gz -C $(dirname ${OUTDIR}) $(basename ${OUTDIR})"
 log "Archive: ${OUTDIR}.tar.gz"
@@ -377,3 +439,8 @@ log "Size: $(du -h ${OUTDIR}.tar.gz | cut -f1)"
 log "=== Extraction Complete ==="
 log "Transfer to build machine: adb pull ${OUTDIR}.tar.gz ."
 log "Then: tar -xzf $(basename ${OUTDIR}.tar.gz) && cp -r $(basename ${OUTDIR})/vendor/* vendor/samsung/exynos7885-common/"
+log ""
+log "Next steps:"
+log "1. Upload ${OUTDIR}.tar.gz to GitHub Release with tag 'vendor-blobs-YYYYMMDD'"
+log "2. Run 'Vendor Blob Management' workflow with 'download' action"
+log "3. Trigger 'Build FrostByteOS' workflow"

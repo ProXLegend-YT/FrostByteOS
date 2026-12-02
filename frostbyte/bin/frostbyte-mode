@@ -6,22 +6,45 @@ set -eu
 
 MODE="${1:-status}"
 
+read_sysfs() {
+    local path="$1"
+    local default="${2:-?}"
+    [ -r "$path" ] && cat "$path" 2>/dev/null || echo "$default"
+}
+
 show_status() {
-    cur_mode=$(getprop persist.frostbyte.game_mode || echo "0")
+    cur_mode=$(getprop persist.frostbyte.game_mode 2>/dev/null || echo "0")
     if [ "${cur_mode}" = "1" ]; then
         echo "FrostByte Mode: GAMING (1)"
     else
         echo "FrostByte Mode: BALANCED (0)"
     fi
-    echo "CPU0 (LITTLE) min/cur: $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq 2>/dev/null || echo '?') / $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null || echo '?') kHz"
-    echo "CPU6 (BIG)    min/cur: $(cat /sys/devices/system/cpu/cpu6/cpufreq/scaling_min_freq 2>/dev/null || echo '?') / $(cat /sys/devices/system/cpu/cpu6/cpufreq/scaling_cur_freq 2>/dev/null || echo '?') kHz"
-    echo "GPU min/cur:           $(cat /sys/kernel/gpu/gpu_min_clock 2>/dev/null || echo '?') / $(cat /sys/kernel/gpu/gpu_clock 2>/dev/null || echo '?') kHz"
-    echo "GPU policy:            $(cat /sys/devices/platform/11500000.mali/power_policy 2>/dev/null || echo '?')"
+
+    echo "CPU0 (LITTLE) min/cur: $(read_sysfs /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq) / $(read_sysfs /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq) kHz"
+    echo "CPU6 (BIG)    min/cur: $(read_sysfs /sys/devices/system/cpu/cpu6/cpufreq/scaling_min_freq) / $(read_sysfs /sys/devices/system/cpu/cpu6/cpufreq/scaling_cur_freq) kHz"
+    echo "GPU min/cur:           $(read_sysfs /sys/kernel/gpu/gpu_min_clock) / $(read_sysfs /sys/kernel/gpu/gpu_cur_freq) kHz"
+    echo "GPU policy:            $(read_sysfs /sys/devices/platform/11500000.mali/power_policy)"
+    echo "MIF min:               $(read_sysfs /sys/devices/platform/17000010.devfreq_mif/devfreq/17000010.devfreq_mif/scaling_devfreq_min) kHz"
     echo "ZRAM swaps:"
-    cat /proc/swaps 2>/dev/null || true
+    cat /proc/swaps 2>/dev/null || echo "  (none)"
+    echo "Thermal zones:"
     for z in /sys/class/thermal/thermal_zone*; do
-        [ -r "${z}/type" ] && echo "Thermal $(cat "${z}/type"): $(cat "${z}/temp" 2>/dev/null || echo '?')"
+        if [ -r "${z}/type" ]; then
+            t_type=$(cat "${z}/type" 2>/dev/null)
+            t_temp=$(cat "${z}/temp" 2>/dev/null)
+            # Convert millidegrees to Celsius if numeric
+            if [ "$t_temp" -eq "$t_temp" ] 2>/dev/null; then
+                t_temp=$((t_temp / 1000))
+                echo "  ${t_type}: ${t_temp}°C"
+            else
+                echo "  ${t_type}: ${t_temp}"
+            fi
+        fi
     done
+    echo "PowerHAL states:"
+    echo "  state: $(getprop vendor.powerhal.state 2>/dev/null || echo 'unset')"
+    echo "  audio: $(getprop vendor.powerhal.audio 2>/dev/null || echo 'unset')"
+    echo "  rendering: $(getprop vendor.powerhal.rendering 2>/dev/null || echo 'unset')"
 }
 
 case "${MODE}" in

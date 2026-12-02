@@ -10,6 +10,7 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -33,128 +34,149 @@ jobs:
         run: |
           echo "=== Checking remote repositories ==="
           cat > /tmp/check_repos.py << 'PYEOF'
-import subprocess
-import sys
-import xml.etree.ElementTree as ET
+          import subprocess
+          import sys
+          import xml.etree.ElementTree as ET
 
-MANIFEST = 'scripts/local_manifest.xml'
+          MANIFEST = 'scripts/local_manifest.xml'
 
-# Map remote names to GitHub base URLs (org or user level)
-REMOTE_URL_MAP = {
-    'github':        'https://github.com',
-    'exynos7885-dev': 'https://github.com/exynos7885-dev',
-    'lineageos':     'https://github.com/LineageOS',
-}
+          # Map remote names to GitHub base URLs (org or user level)
+          REMOTE_URL_MAP = {
+              'github':        'https://github.com',
+              'exynos7885-dev': 'https://github.com/exynos7885-dev',
+              'lineageos':     'https://github.com/LineageOS',
+          }
 
-tree = ET.parse(MANIFEST)
-root = tree.getroot()
+          tree = ET.parse(MANIFEST)
+          root = tree.getroot()
 
-failed = []
-warned = []
+          failed = []
+          warned = []
 
-for project in root.findall('project'):
-    name   = project.get('name')
-    remote = project.get('remote')
-    groups = project.get('groups', '')
+          for project in root.findall('project'):
+              name   = project.get('name')
+              remote = project.get('remote')
+              groups = project.get('groups', '')
 
-    # Skip projects in the 'notdefault' group (e.g. clang prebuilts
-    # whose AOSP-style paths don't map to real GitHub repos).
-    if 'notdefault' in [g.strip() for g in groups.split(',') if g.strip()]:
-        print(f"  ⏭️  {name}: in 'notdefault' group, skipping")
-        continue
+              # Skip projects in the 'notdefault' group (e.g. clang prebuilts
+              # whose AOSP-style paths don't map to real GitHub repos).
+              if 'notdefault' in [g.strip() for g in groups.split(',') if g.strip()]:
+                  print(f"  ⏭️  {name}: in 'notdefault' group, skipping")
+                  continue
 
-    base = REMOTE_URL_MAP.get(remote)
-    if base is None:
-        print(f"  ⚠️  {name}: unknown remote '{remote}', skipping")
-        warned.append(name)
-        continue
+              base = REMOTE_URL_MAP.get(remote)
+              if base is None:
+                  print(f"  ⚠️  {name}: unknown remote '{remote}', skipping")
+                  warned.append(name)
+                  continue
 
-    # Build the full URL (for 'github', name contains "org/repo";
-    # for other remotes, base already contains the org).
-    url = f"{base}/{name}"
+              # Build the full URL (for 'github', name contains "org/repo";
+              # for other remotes, base already contains the org).
+              url = f"{base}/{name}"
 
-    print(f"Checking: {url}")
-    try:
-        result = subprocess.run(
-            ['curl', '-s', '-o', '/dev/null', '-w', '%{http_code}', url],
-            capture_output=True, text=True, timeout=30,
-        )
-        http_code = result.stdout.strip()
-    except subprocess.TimeoutExpired:
-        http_code = 'TIMEOUT'
+              print(f"Checking: {url}")
+              try:
+                  result = subprocess.run(
+                      ['curl', '-s', '-o', '/dev/null', '-w', '%{http_code}', url],
+                      capture_output=True, text=True, timeout=30,
+                  )
+                  http_code = result.stdout.strip()
+              except subprocess.TimeoutExpired:
+                  http_code = 'TIMEOUT'
 
-    if http_code == '200':
-        print(f"  ✅ {name}: repository exists")
-    elif http_code == '404':
-        print(f"  ❌ {name}: NOT FOUND (404)")
-        failed.append(name)
-    elif http_code in ('429', 'TIMEOUT'):
-        print(f"  ⚠️  {name}: HTTP {http_code} (rate limited or timeout, skipping)")
-        warned.append(name)
-    else:
-        print(f"  ⚠️  {name}: HTTP {http_code} (may be private or rate limited)")
-        warned.append(name)
+              if http_code == '200':
+                  print(f"  ✅ {name}: repository exists")
+              elif http_code == '404':
+                  print(f"  ❌ {name}: NOT FOUND (404)")
+                  failed.append(name)
+              elif http_code in ('429', 'TIMEOUT'):
+                  print(f"  ⚠️  {name}: HTTP {http_code} (rate limited or timeout, skipping)")
+                  warned.append(name)
+              else:
+                  print(f"  ⚠️  {name}: HTTP {http_code} (may be private or rate limited)")
+                  warned.append(name)
 
-# Summary
-print()
-if warned:
-    print(f"⚠️  {len(warned)} repo(s) could not be verified: {', '.join(warned)}")
-if failed:
-    print(f"❌ {len(failed)} repo(s) not found: {', '.join(failed)}")
-    sys.exit(1)
-else:
-    print("✅ All verifiable repositories exist")
-PYEOF
+          # Summary
+          print()
+          if warned:
+              print(f"⚠️  {len(warned)} repo(s) could not be verified: {', '.join(warned)}")
+          if failed:
+              print(f"❌ {len(failed)} repo(s) not found: {', '.join(failed)}")
+              sys.exit(1)
+          else:
+              print("✅ All verifiable repositories exist")
+          PYEOF
           python3 /tmp/check_repos.py
 
       - name: Verify Revision/Branch Exists
         run: |
           echo "=== Checking revisions exist ==="
           cat > /tmp/check_revisions.py << 'PYEOF'
-import subprocess
-import sys
-import xml.etree.ElementTree as ET
+          import subprocess
+          import sys
+          import xml.etree.ElementTree as ET
 
-with open('scripts/local_manifest.xml', 'r') as f:
-    content = f.read()
+          with open('scripts/local_manifest.xml', 'r') as f:
+              content = f.read()
 
-root = ET.fromstring(content)
+          root = ET.fromstring(content)
 
-for project in root.findall('project'):
-    name = project.get('name')
-    remote = project.get('remote')
-    revision = project.get('revision')
-    path = project.get('path')
-    groups = project.get('groups', '')
+          for project in root.findall('project'):
+              name = project.get('name')
+              remote = project.get('remote')
+              revision = project.get('revision')
+              path = project.get('path')
+              groups = project.get('groups', '')
 
-    if 'notdefault' in [g.strip() for g in groups.split(',') if g.strip()]:
-        print(f"  ⏭️  {name}: in 'notdefault' group, skipping")
-        continue
+              if 'notdefault' in [g.strip() for g in groups.split(',') if g.strip()]:
+                  print(f"  ⏭️  {name}: in 'notdefault' group, skipping")
+                  continue
 
-    if remote == 'github':
-        api_url = f"https://api.github.com/repos/{name}/branches/{revision}"
-    elif remote == 'exynos7885-dev':
-        api_url = f"https://api.github.com/repos/exynos7885-dev/{name}/branches/{revision}"
-    elif remote == 'lineageos':
-        api_url = f"https://api.github.com/repos/LineageOS/{name}/branches/{revision}"
-    else:
-        print(f"⚠️  {name}: Unknown remote {remote}, skipping branch check")
-        continue
+              if remote == 'github':
+                  api_url = f"https://api.github.com/repos/{name}/branches/{revision}"
+              elif remote == 'exynos7885-dev':
+                  api_url = f"https://api.github.com/repos/exynos7885-dev/{name}/branches/{revision}"
+              elif remote == 'lineageos':
+                  api_url = f"https://api.github.com/repos/LineageOS/{name}/branches/{revision}"
+              else:
+                  print(f"⚠️  {name}: Unknown remote {remote}, skipping branch check")
+                  continue
 
-    result = subprocess.run(['curl', '-s', '-o', '/dev/null', '-w', '%{http_code}', api_url], capture_output=True, text=True)
-    http_code = result.stdout.strip()
+              result = subprocess.run(['curl', '-s', '-o', '/dev/null', '-w', '%{http_code}', api_url], capture_output=True, text=True)
+              http_code = result.stdout.strip()
 
-    if http_code == '200':
-        print(f"  ✅ {name}@{revision} exists")
-    elif http_code == '404':
-        print(f"  ❌ {name}@{revision} NOT FOUND")
-        sys.exit(1)
-    else:
-        print(f"  ⚠️  {name}@{revision}: HTTP {http_code}")
+              if http_code == '200':
+                  print(f"  ✅ {name}@{revision} exists")
+              elif http_code == '404':
+                  print(f"  ❌ {name}@{revision} NOT FOUND")
+                  sys.exit(1)
+              else:
+                  print(f"  ⚠️  {name}@{revision}: HTTP {http_code}")
 
-print("All revisions verified!")
-PYEOF
+          print("All revisions verified!")
+          PYEOF
           python3 /tmp/check_revisions.py
+
+      - name: Verify Manifest Project Paths
+        run: |
+          echo "=== Verifying manifest project paths ==="
+          cat > /tmp/check_paths.py << 'PYEOF'
+          import xml.etree.ElementTree as ET
+
+          with open('scripts/local_manifest.xml', 'r') as f:
+              content = f.read()
+
+          root = ET.fromstring(content)
+
+          for project in root.findall('project'):
+              path = project.get('path')
+              name = project.get('name')
+              if path:
+                  print(f"  ✅ {name} -> {path}")
+              else:
+                  print(f"  ⚠️  {name}: no path specified")
+          PYEOF
+          python3 /tmp/check_paths.py
 
   validate-scripts:
     name: Validate Scripts
@@ -177,6 +199,12 @@ PYEOF
 
           echo "=== Checking quickstart.sh ==="
           shellcheck scripts/quickstart.sh || true
+
+          echo "=== Checking apply_frostbyte.sh ==="
+          shellcheck frostbyte/apply_frostbyte.sh || true
+
+          echo "=== Checking frostbyte-mode ==="
+          shellcheck frostbyte/bin/frostbyte-mode || true
 
           echo "✅ Shellcheck passed (warnings allowed)"
 
@@ -205,6 +233,15 @@ PYEOF
           echo "=== XML check: frostbyte overlay ==="
           find frostbyte/overlay -name "*.xml" -exec xmllint --noout {} + && echo "✅ overlay XMLs valid"
 
+          echo "=== RC check: frostbyte/configs/init.frostbyte.rc ==="
+          # Basic syntax check for .rc files (init language)
+          if grep -qE '^(on|service|import|setprop|write|chown|chmod|mkdir|copy|symlink|start|stop|restart)' frostbyte/configs/init.frostbyte.rc; then
+            echo "✅ init.frostbyte.rc has valid init commands"
+          else
+            echo "❌ init.frostbyte.rc appears empty or invalid"
+            exit 1
+          fi
+
   validate-docs:
     name: Validate Documentation
     runs-on: ubuntu-latest
@@ -217,10 +254,11 @@ PYEOF
         run: |
           echo "=== Checking internal markdown links ==="
           # Check for broken relative links in .md files
-          find . -name "*.md" -not -path "./.git/*" | while read mdfile; do
+          find . -name "*.md" -not -path "./.git/*" -print0 | while IFS= read -r -d '' mdfile; do
             echo "Checking: $mdfile"
             # Extract markdown links [text](path)
-            grep -oP '\[.*?\]\(\K[^)]+' "$mdfile" | while read link; do
+            # Use grep with basic regex to avoid PCRE dependency
+            grep -o '\[.*\]([^)]*)' "$mdfile" | sed 's/.*(\([^)]*\)).*/\1/' | while read link; do
               # Skip external links
               [[ "$link" =~ ^https?:// ]] && continue
               [[ "$link" =~ ^mailto: ]] && continue
@@ -251,6 +289,10 @@ PYEOF
             "docs/device/target.md"
             "docs/build/vendor-blobs.md"
             "docs/phone-only-workflow.md"
+            "docs/diagnostics/baseline-sm-a750f.md"
+            "docs/frostbyte-enhancements.md"
+            "docs/releases/installation.md"
+            "docs/compatibility/licenses.md"
           )
 
           for doc in "${REQUIRED_DOCS[@]}"; do

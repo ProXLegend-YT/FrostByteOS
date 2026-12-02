@@ -37,7 +37,8 @@ log "--- Kernel & Boot ---"
 run "uname -a"
 run "cat /proc/version"
 run "cat /proc/cmdline"
-run "dmesg -T | head -100"
+# dmesg -T may not work on all kernels; fallback to plain dmesg
+run "dmesg -T 2>/dev/null | head -100 || dmesg | head -100"
 
 # 3. Partition Layout
 log "--- Partition Layout ---"
@@ -63,7 +64,7 @@ done
 log "--- GPU (Mali-G71) ---"
 run "ls -la /dev/mali* /dev/gpu* /dev/dri/ 2>/dev/null || true"
 run "cat /sys/kernel/debug/mali*/gpuprop 2>/dev/null || true"
-run "dmesg -T | grep -i mali | head -20"
+run "dmesg -T 2>/dev/null | grep -i mali | head -20 || dmesg | grep -i mali | head -20"
 
 # 6. Touchscreen (IST40XX / sec_touchscreen)
 log "--- Touchscreen ---"
@@ -77,15 +78,22 @@ for dev in /sys/class/input/input*; do
     run "cat ${dev}/name 2>/dev/null || true"
     run "cat ${dev}/phys 2>/dev/null || true"
     run "ls -la ${dev}/ 2>/dev/null || true"
+    # Check for driver-specific sysfs
+    if [ -d "/sys/class/sec/tsp" ]; then
+      run "ls -la /sys/class/sec/tsp/"
+    fi
   fi
 done
-run "dmesg -T | grep -i -e touch -e ist40 -e sec_touch | head -30"
+run "dmesg -T 2>/dev/null | grep -i -e touch -e ist40 -e sec_touch | head -30 || dmesg | grep -i -e touch -e ist40 -e sec_touch | head -30"
 
 # 7. Input Latency Test (tap + swipe)
 log "--- Input Latency Quick Test (5 taps, 5 swipes) ---"
 log "Please tap the screen 5 times, then swipe 5 times..."
-run "timeout 15 getevent -lt /dev/input/event* 2>&1 | grep -E 'ABS_MT_POSITION|BTN_TOUCH|SYN_REPORT' | head -50 > ${OUTDIR}/touch_events.log || true"
+# Capture more events with timestamps for latency analysis
+timeout 20 getevent -lt /dev/input/event* 2>&1 | grep -E 'ABS_MT_POSITION|BTN_TOUCH|SYN_REPORT|ABS_MT_TRACKING_ID' | head -100 > "${OUTDIR}/touch_events.log" || true
 log "Touch events saved to ${OUTDIR}/touch_events.log"
+# Also save raw getevent output for deeper analysis
+timeout 5 getevent /dev/input/event* 2>&1 | head -20 > "${OUTDIR}/touch_raw.log" || true
 
 # 8. Display / Compositor
 log "--- Display / Compositor ---"
@@ -98,6 +106,20 @@ log "--- Memory ---"
 run "cat /proc/meminfo"
 run "free -h"
 run "dumpsys meminfo 2>/dev/null | head -60"
+# ZRAM / Swap status
+log "--- ZRAM / Swap ---"
+run "cat /proc/swaps"
+run "swapon -s 2>/dev/null || true"
+for z in /sys/block/zram*; do
+  if [ -d "$z" ]; then
+    run "echo '=== ${z} ==='"
+    run "cat ${z}/disksize 2>/dev/null || true"
+    run "cat ${z}/comp_algorithm 2>/dev/null || true"
+    run "cat ${z}/max_comp_streams 2>/dev/null || true"
+    run "cat ${z}/mem_used_total 2>/dev/null || true"
+    run "cat ${z}/mem_limit 2>/dev/null || true"
+  fi
+done
 
 # 10. Thermal
 log "--- Thermal ---"
@@ -139,7 +161,23 @@ run "getprop | grep -i vendor | sort"
 
 # 17. Kernel Config (if available)
 log "--- Kernel Config (key options) ---"
-run "zcat /proc/config.gz 2>/dev/null | grep -E 'CONFIG_TOUCHSCREEN|CONFIG_INPUT|CONFIG_MALI|CONFIG_EXYNOS|CONFIG_THERMAL|CONFIG_CPU_FREQ' | head -40 || true"
+run "zcat /proc/config.gz 2>/dev/null | grep -E 'CONFIG_TOUCHSCREEN|CONFIG_INPUT|CONFIG_MALI|CONFIG_EXYNOS|CONFIG_THERMAL|CONFIG_CPU_FREQ|CONFIG_ZRAM' | head -50 || true"
+
+# 18. PowerHAL / FrostByteOS Status
+log "--- PowerHAL / FrostByteOS Status ---"
+run "getprop vendor.powerhal.state 2>/dev/null || echo 'vendor.powerhal.state: not set'"
+run "getprop vendor.powerhal.audio 2>/dev/null || echo 'vendor.powerhal.audio: not set'"
+run "getprop vendor.powerhal.rendering 2>/dev/null || echo 'vendor.powerhal.rendering: not set'"
+run "getprop persist.frostbyte.game_mode 2>/dev/null || echo 'persist.frostbyte.game_mode: not set'"
+run "ls -la /vendor/etc/init/init.frostbyte.rc 2>/dev/null || echo 'init.frostbyte.rc: not installed'"
+run "which frostbyte-mode 2>/dev/null && frostbyte-mode status 2>/dev/null || echo 'frostbyte-mode: not available'"
+
+# 19. SurfaceFlinger Props
+log "--- SurfaceFlinger Vendor Props ---"
+run "getprop debug.sf.latch_unsignaled 2>/dev/null || echo 'debug.sf.latch_unsignaled: not set'"
+run "getprop ro.surface_flinger.max_frame_buffer_acquired_buffers 2>/dev/null || echo 'ro.surface_flinger.max_frame_buffer_acquired_buffers: not set'"
+run "getprop ro.surface_flinger.running_without_sync_framework 2>/dev/null || echo 'ro.surface_flinger.running_without_sync_framework: not set'"
+run "getprop debug.stagefright.ccodec 2>/dev/null || echo 'debug.stagefright.ccodec: not set'"
 
 log "=== Diagnostics Complete ==="
 log "Results in: ${OUTDIR}"

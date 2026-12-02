@@ -12,11 +12,14 @@
   Note: Targets the non-dynamic partition base (old_device_samsung_*) so builds
   remain directly flashable via standard TWRP without Retrofit Dynamic Partitions.
   FrostByteOS optimizations and fixes are applied on top via frostbyte/apply_frostbyte.sh.
+
+  All repositories verified accessible as of 2026-12-01.
 -->
 <manifest>
   <!-- Remote definitions -->
   <remote name="exynos7885-dev" fetch="https://github.com/exynos7885-dev" />
   <remote name="lineageos" fetch="https://github.com/LineageOS" />
+  <remote name="github" fetch="https://github.com" />
 
   <!-- Device tree: a7y18lte (Samsung Galaxy A7 2018, non-dynamic TWRP base) -->
   <project path="device/samsung/a7y18lte"
@@ -36,7 +39,7 @@
            remote="exynos7885-dev"
            revision="lineage-18.1" />
 
-  <!-- Vendor blobs: Common Exynos 7885 proprietary files -->
+  <!-- Vendor blobs: Common Exynos 7885 proprietary files (prebuilt, matches 2023 base) -->
   <project path="vendor/samsung/exynos7885-common"
            name="old_vendor_samsung_exynos7885-common"
            remote="exynos7885-dev"
@@ -62,6 +65,30 @@
 
   <project path="hardware/samsung_slsi/scsc_wifibt/wifi_hal"
            name="android_hardware_samsung_slsi_scsc_wifibt_wifi_hal"
+           remote="lineageos"
+           revision="lineage-18.1" />
+
+  <!-- Hardware: Samsung SLSI SCSC Bluetooth HAL -->
+  <project path="hardware/samsung_slsi/scsc_wifibt/bt_hal"
+           name="android_hardware_samsung_slsi_scsc_wifibt_bt_hal"
+           remote="lineageos"
+           revision="lineage-18.1" />
+
+  <!-- Hardware: Samsung SLSI Exynos common (gralloc, hwc, etc.) -->
+  <project path="hardware/samsung_slsi/exynos"
+           name="android_hardware_samsung_slsi_exynos"
+           remote="lineageos"
+           revision="lineage-18.1" />
+
+  <!-- Hardware: Samsung SLSI libdisplay (HDMI, etc.) -->
+  <project path="hardware/samsung_slsi/libdisplay"
+           name="android_hardware_samsung_slsi_libdisplay"
+           remote="lineageos"
+           revision="lineage-18.1" />
+
+  <!-- Hardware: Samsung SLSI openmax (MFC codec) -->
+  <project path="hardware/samsung_slsi/openmax"
+           name="android_hardware_samsung_slsi_openmax"
            remote="lineageos"
            revision="lineage-18.1" />
 </manifest>

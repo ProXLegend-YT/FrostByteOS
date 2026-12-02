@@ -88,7 +88,9 @@ env:
 
 jobs:
   build:
-    name: Build ${{ env.ROM }}-${{ env.ROM_VERSION }} for ${{ env.DEVICE }}
+    # NOTE: the `env` context is NOT available in `jobs.<id>.name`.
+    # Allowed here: github, inputs, matrix, needs, strategy, vars.
+    name: Build lineage-18.1 for a7y18lte
     runs-on: ubuntu-latest
     timeout-minutes: 350  # Leave 10 min buffer before 360 min hard limit
 
@@ -129,9 +131,9 @@ jobs:
         with:
           retain: 'compiler_cmake'
 
-      # ═══════════════════════════════════════════════════════════════
+      # ══════════════════════════════════════════════════════════════
       # 2. SETUP BUILD ENVIRONMENT
-      # ═══════════════════════════════════════════════════════════════
+      # ══════════════════════════════════════════════════════════════
       - name: Install Build Dependencies
         run: |
           sudo apt-get update -qq
@@ -162,18 +164,19 @@ jobs:
           echo "CCACHE_DIR=${CCACHE_DIR}" >> $GITHUB_ENV
           echo "CCACHE_BASEDIR=${GITHUB_WORKSPACE}" >> $GITHUB_ENV
 
-      # ═══════════════════════════════════════════════════════════════
+      # ══════════════════════════════════════════════════════════════
       # 3. INITIALIZE REPO & SYNC SOURCES (Shallow clone to save disk/time)
-      # ═══════════════════════════════════════════════════════════════
+      # ══════════════════════════════════════════════════════════════
       - name: Initialize Repo
         run: |
           mkdir -p ~/android/lineage
           cd ~/android/lineage
+          # Use --depth=1 without --partial-clone for better compatibility
           repo init -u https://github.com/LineageOS/android.git \
             -b lineage-18.1 \
             --git-lfs \
             --depth=${{ env.REPO_DEPTH }} \
-            --partial-clone 2>&1 | tail -30
+            2>&1 | tail -30
 
       - name: Install Local Manifest
         run: |
@@ -182,23 +185,39 @@ jobs:
           cp ${{ github.workspace }}/scripts/local_manifest.xml .repo/local_manifests/frostbyteos.xml
           cat .repo/local_manifests/frostbyteos.xml
 
-      - name: Sync Sources (Shallow)
+      - name: Sync Sources (Shallow, with retry)
         run: |
           cd ~/android/lineage
-          # First sync with minimal depth
-          repo sync -j${{ env.REPO_SYNC_JOBS }} \
-            --force-sync \
-            --no-clone-bundle \
-            --no-tags \
-            --prune \
-            --optimized-fetch \
-            -c 2>&1 | tail -50
+          # Retry sync up to 3 times for network resilience
+          for i in 1 2 3; do
+            echo "=== Sync attempt $i ==="
+            if repo sync -j${{ env.REPO_SYNC_JOBS }} \
+              --force-sync \
+              --no-clone-bundle \
+              --no-tags \
+              --prune \
+              --optimized-fetch \
+              -c 2>&1 | tail -50; then
+              echo "=== Sync successful ==="
+              break
+            fi
+            echo "Sync failed, retrying in 30s..."
+            sleep 30
+          done
           echo "=== Sync complete ==="
           du -sh .repo
 
-      # ═══════════════════════════════════════════════════════════════
+      # ══════════════════════════════════════════════════════════════
       # 4. VENDOR BLOBS & FROSTBYTEOS ENHANCEMENTS
-      # ═══════════════════════════════════════════════════════════════
+      # ══════════════════════════════════════════════════════════════
+      - name: Download Vendor Blobs (from Vendor Blob Management workflow)
+        uses: actions/download-artifact@v4
+        id: download_vendor_blobs
+        continue-on-error: true
+        with:
+          name: vendor-blobs-latest
+          path: ~/android/lineage/vendor/samsung/exynos7885-common
+
       - name: Check Vendor Blobs
         id: vendor_check
         run: |
@@ -211,16 +230,74 @@ jobs:
             echo "found=false" >> $GITHUB_OUTPUT
             echo "::warning::Vendor blobs NOT found. Build will likely fail."
             echo "See docs/build/vendor-blobs.md for extraction instructions."
+            echo "Run 'Vendor Blob Management' workflow with 'download' action first."
           fi
 
       - name: Apply FrostByteOS Enhancements
+        id: apply_enhancements
         run: |
           cd ~/android/lineage
           bash "${{ github.workspace }}/frostbyte/apply_frostbyte.sh" ~/android/lineage
 
-      # ═══════════════════════════════════════════════════════════════
+      - name: Verify FrostByteOS Enhancements Applied
+        run: |
+          cd ~/android/lineage
+          echo "=== Verifying FrostByteOS Enhancements ==="
+          # Check powerhint.json
+          if [[ -f "device/samsung/exynos7885-common/configs/power/powerhint.json" ]]; then
+            NODE_COUNT=$(grep -c '"Name"' device/samsung/exynos7885-common/configs/power/powerhint.json || echo 0)
+            echo "✅ powerhint.json: $NODE_COUNT nodes"
+          else
+            echo "❌ powerhint.json: NOT FOUND"
+            exit 1
+          fi
+          # Check ZRAM in fstab
+          if grep -q '/dev/block/zram0' device/samsung/exynos7885-common/configs/init/fstab.exynos7885; then
+            echo "✅ ZRAM: present in fstab.exynos7885"
+          else
+            echo "❌ ZRAM: missing from fstab.exynos7885"
+            exit 1
+          fi
+          # Check swapon_all in init
+          if grep -q 'swapon_all' device/samsung/exynos7885-common/configs/init/init.exynos7885.rc; then
+            echo "✅ swapon_all: present in init.exynos7885.rc"
+          else
+            echo "❌ swapon_all: missing from init.exynos7885.rc"
+            exit 1
+          fi
+          # Check vendor.prop
+          if grep -q 'debug.sf.latch_unsignaled' device/samsung/exynos7885-common/vendor.prop; then
+            echo "✅ SurfaceFlinger props: present in vendor.prop"
+          else
+            echo "❌ SurfaceFlinger props: missing from vendor.prop"
+            exit 1
+          fi
+          # Check init.frostbyte.rc
+          if [[ -f "device/samsung/a7y18lte/frostbyte/init.frostbyte.rc" ]]; then
+            echo "✅ init.frostbyte.rc: installed"
+          else
+            echo "❌ init.frostbyte.rc: NOT FOUND"
+            exit 1
+          fi
+          # Check frostbyte-mode
+          if [[ -f "device/samsung/a7y18lte/frostbyte/frostbyte-mode" ]]; then
+            echo "✅ frostbyte-mode: installed"
+          else
+            echo "❌ frostbyte-mode: NOT FOUND"
+            exit 1
+          fi
+          # Check overlay
+          if [[ -d "device/samsung/a7y18lte/overlay-frostbyte" ]]; then
+            echo "✅ overlay-frostbyte: installed"
+          else
+            echo "❌ overlay-frostbyte: NOT FOUND"
+            exit 1
+          fi
+          echo "=== All FrostByteOS enhancements verified ==="
+
+      # ══════════════════════════════════════════════════════════════
       # 5. BUILD
-      # ═══════════════════════════════════════════════════════════════
+      # ══════════════════════════════════════════════════════════════
       - name: Setup Build Environment
         run: |
           cd ~/android/lineage
@@ -280,9 +357,9 @@ jobs:
             echo "success=false" >> $GITHUB_OUTPUT
           fi
 
-      # ═══════════════════════════════════════════════════════════════
+      # ══════════════════════════════════════════════════════════════
       # 6. ARTIFACTS & CHECKSUMS
-      # ═══════════════════════════════════════════════════════════════
+      # ══════════════════════════════════════════════════════════════
       - name: Generate Checksums
         if: steps.verify_build.outputs.success == 'true'
         run: |
@@ -310,13 +387,13 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /tmp/ccache
-          key: ccache-${{ env.DEVICE }}-${{ env.ROM_VERSION }}-${{ github.sha }}
+          key: ccache-${{ env.DEVICE }}-${{ env.ROM_VERSION }}-${{ github.ref_name }}
           restore-keys: |
             ccache-${{ env.DEVICE }}-${{ env.ROM_VERSION }}-
 
-      # ═══════════════════════════════════════════════════════════════
+      # ══════════════════════════════════════════════════════════════
       # 7. BUILD SUMMARY
-      # ═══════════════════════════════════════════════════════════════
+      # ══════════════════════════════════════════════════════════════
       - name: Build Summary
         if: always()
         run: |
@@ -342,6 +419,14 @@ jobs:
             echo "" >> $GITHUB_STEP_SUMMARY
             echo "### Checksums" >> $GITHUB_STEP_SUMMARY
             cat out/target/product/${{ env.DEVICE }}/*.sha256 2>/dev/null >> $GITHUB_STEP_SUMMARY || true
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "### FrostByteOS Enhancements Applied" >> $GITHUB_STEP_SUMMARY
+            echo "- ✅ ZRAM 1.5 GB swap" >> $GITHUB_STEP_SUMMARY
+            echo "- ✅ PowerHAL fix (cpu6 BIG cluster + GPU/MIF/DMA)" >> $GITHUB_STEP_SUMMARY
+            echo "- ✅ SurfaceFlinger frame pacing + Codec2 media fix" >> $GITHUB_STEP_SUMMARY
+            echo "- ✅ NFC crash-loop fix for SM-A750F" >> $GITHUB_STEP_SUMMARY
+            echo "- ✅ Reversible Gaming Mode" >> $GITHUB_STEP_SUMMARY
+            echo "- ✅ Icy-blue visual overlay" >> $GITHUB_STEP_SUMMARY
           else
             echo "❌ **Build Failed**" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
