@@ -128,6 +128,7 @@ jobs:
         run: |
           cd ~/android/lineage
           # Sync all projects needed for a successful lunch/make test
+          # Use full sync (no project filter) to get build/envsetup.sh and core tools
           echo "=== Syncing all required projects ==="
           set -o pipefail
           repo sync -j${{ env.REPO_SYNC_JOBS }} \
@@ -136,18 +137,7 @@ jobs:
             --no-tags \
             --prune \
             --optimized-fetch \
-            -c \
-            device/samsung/a7y18lte \
-            device/samsung/exynos7885-common \
-            kernel/samsung/exynos7885 \
-            vendor/samsung/exynos7885-common \
-            hardware/samsung \
-            device/samsung_slsi/sepolicy \
-            hardware/samsung_slsi/scsc_wifibt/wpa_supplicant_lib \
-            hardware/samsung_slsi/scsc_wifibt/wifi_hal \
-            hardware/samsung_slsi/exynos \
-            hardware/samsung_slsi/openmax \
-            2>&1 | tee sync.log | tail -50
+            -c 2>&1 | tee sync.log | tail -50
 
           echo "=== Sync complete ==="
           du -sh .repo
