@@ -146,6 +146,9 @@ jobs:
             python3 python3-pip python3-venv \
             openjdk-11-jdk-headless \
             2>&1 | tail -20
+          # Install repo tool
+          sudo curl -o /usr/local/bin/repo https://storage.googleapis.com/git-repo-downloads/repo
+          sudo chmod a+x /usr/local/bin/repo
           # Verify key tools
           java -version
           ccache --version
