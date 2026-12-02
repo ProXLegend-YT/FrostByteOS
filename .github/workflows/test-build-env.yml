@@ -129,6 +129,7 @@ jobs:
           cd ~/android/lineage
           # Sync all projects needed for a successful lunch/make test
           echo "=== Syncing all required projects ==="
+          set -o pipefail
           repo sync -j${{ env.REPO_SYNC_JOBS }} \
             --force-sync \
             --no-clone-bundle \
@@ -146,7 +147,7 @@ jobs:
             hardware/samsung_slsi/scsc_wifibt/wifi_hal \
             hardware/samsung_slsi/exynos \
             hardware/samsung_slsi/openmax \
-            2>&1 | tail -50
+            2>&1 | tee sync.log | tail -50
 
           echo "=== Sync complete ==="
           du -sh .repo

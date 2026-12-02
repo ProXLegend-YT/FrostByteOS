@@ -194,13 +194,13 @@ jobs:
           # Retry sync up to 3 times for network resilience
           for i in 1 2 3; do
             echo "=== Sync attempt $i ==="
-            if repo sync -j${{ env.REPO_SYNC_JOBS }} \
+            if set -o pipefail; repo sync -j${{ env.REPO_SYNC_JOBS }} \
               --force-sync \
               --no-clone-bundle \
               --no-tags \
               --prune \
               --optimized-fetch \
-              -c 2>&1 | tail -50; then
+              -c 2>&1 | tee sync.log | tail -50; then
               echo "=== Sync successful ==="
               break
             fi
