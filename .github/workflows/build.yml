@@ -221,12 +221,55 @@ jobs:
           cp ${{ github.workspace }}/scripts/local_manifest.xml .repo/local_manifests/frostbyteos.xml
           cat .repo/local_manifests/frostbyteos.xml
 
-      - name: Sync Sources (Full, with retry)
+      - name: Sync Sources (Minimal, with retry)
         run: |
           cd ~/android/lineage
-          # Full sync (no project filter) to ensure all dependencies are present
-          # With aggressive disk cleanup before and during sync
-          # Full LineageOS 18.1 shallow sync can take 60-90 minutes on GitHub Actions
+          # Minimal sync - only essential projects for a7y18lte build
+          # This avoids downloading full LineageOS source (~15GB) which exceeds disk space
+          REQUIRED_PROJECTS=(
+            # Build system (essential)
+            "build/make"
+            "build/soong"
+            "build/kati"
+            # Core system libraries
+            "system/core"
+            "system/libbase"
+            "system/libhidl"
+            "system/libhwbinder"
+            "system/libvintf"
+            "system/tools/hidl"
+            "system/tools/aidl"
+            # External dependencies
+            "external/libcxx"
+            "external/libcxxabi"
+            "external/boringssl"
+            "external/libselinux"
+            "external/selinux"
+            # Frameworks (minimal for build)
+            "frameworks/native"
+            "frameworks/base"
+            # Hardware
+            "hardware/libhardware"
+            "hardware/libhardware_legacy"
+            "hardware/ril"
+            "hardware/interfaces"
+            # Device trees (from exynos7885-dev - non-dynamic partition base)
+            "device/samsung/a7y18lte"
+            "device/samsung/exynos7885-common"
+            # Kernel (from exynos7885-dev)
+            "kernel/samsung/exynos7885"
+            # Vendor blobs (from exynos7885-dev prebuilt)
+            "vendor/samsung/exynos7885-common"
+            # Hardware projects
+            "hardware/samsung"
+            "device/samsung_slsi/sepolicy"
+            "hardware/samsung_slsi/scsc_wifibt/wpa_supplicant_lib"
+            "hardware/samsung_slsi/scsc_wifibt/wifi_hal"
+            "hardware/samsung_slsi/exynos"
+            "hardware/samsung_slsi/openmax"
+          )
+          
+          # Retry sync up to 3 times with longer delays
           for i in 1 2 3; do
             echo "=== Sync attempt $i of 3 ==="
             
@@ -234,13 +277,13 @@ jobs:
             echo "=== Disk usage before sync ==="
             df -h /
             
-            # 7200 seconds = 120 minutes (2 hours) per attempt
-            if timeout 7200 bash -c "set -o pipefail; repo sync -j${{ env.REPO_SYNC_JOBS }} \
+            if timeout 3600 bash -c "set -o pipefail; repo sync -j${{ env.REPO_SYNC_JOBS }} \
               --force-sync \
               --no-clone-bundle \
               --no-tags \
               --prune \
               --optimized-fetch \
+              ${REQUIRED_PROJECTS[@]} \
               2>&1 | tee sync.log | tail -50"; then
               echo "=== Sync successful ==="
               break
@@ -251,6 +294,16 @@ jobs:
             sudo apt-get clean
             sudo rm -rf /var/cache/apt/archives/*
             sleep 60
+          done
+          
+          # Verify critical projects were synced
+          echo "=== Verifying synced projects ==="
+          for proj in "device/samsung/a7y18lte" "device/samsung/exynos7885-common" "kernel/samsung/exynos7885" "vendor/samsung/exynos7885-common"; do
+            if [[ -f "$proj/AndroidProducts.mk" || -f "$proj/BoardConfig.mk" || -f "$proj/Makefile" || -f "$proj/exynos7885-common-vendor.mk" ]]; then
+              echo "✅ $proj synced"
+            else
+              echo "⚠️ $proj may not be fully synced"
+            fi
           done
           
           echo "=== Sync complete ==="
