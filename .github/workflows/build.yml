@@ -119,18 +119,46 @@ jobs:
             /opt/miniconda \
             /opt/pipx \
             /opt/rh \
+            /usr/share/az* \
+            /usr/share/mono \
+            /usr/share/gradle* \
+            /usr/share/sbt \
+            /usr/share/scala \
+            /opt/hostedtoolcache/Ruby \
+            /opt/hostedtoolcache/Go \
+            /opt/hostedtoolcache/Python \
             2>/dev/null || true
           sudo apt-get clean
           df -h /
 
-      - name: Free Disk Space (2/3) - Docker & packages
+      - name: Free Disk Space (2/3) - Remove unnecessary packages
+        run: |
+          echo "=== Removing unnecessary packages ==="
+          sudo apt-get remove -y -qq \
+            azure-cli \
+            google-cloud-sdk \
+            powershell \
+            mono-* \
+            llvm-* \
+            clang-* \
+            dotnet-* \
+            php* \
+            ruby* \
+            nodejs \
+            npm \
+            2>/dev/null || true
+          sudo apt-get autoremove -y 2>/dev/null || true
+          sudo apt-get clean
+          df -h /
+
+      - name: Free Disk Space (3/3) - Docker & packages
         run: |
           sudo docker image prune --all --force 2>/dev/null || true
           sudo docker builder prune -a -f 2>/dev/null || true
           sudo apt-get autoremove -y 2>/dev/null || true
           df -h /
 
-      - name: Free Disk Space (3/3) - Slimhub
+      - name: Free Disk Space (4/4) - Slimhub
         uses: rokibhasansagar/slimhub_actions@main
         with:
           retain: 'compiler_cmake'
@@ -196,6 +224,43 @@ jobs:
       - name: Sync Sources (Shallow, with retry)
         run: |
           cd ~/android/lineage
+          # Sync only required projects to save disk space (~3GB vs ~10GB full sync)
+          # Core build system + our device/kernel/vendor/hardware projects
+          REQUIRED_PROJECTS=(
+            "build/make"
+            "build/soong"
+            "build/bazel"
+            "build/kati"
+            "system/core"
+            "system/libbase"
+            "system/libhidl"
+            "system/libhwbinder"
+            "system/libvintf"
+            "system/tools/hidl"
+            "system/tools/aidl"
+            "external/libcxx"
+            "external/libcxxabi"
+            "external/boringssl"
+            "external/libselinux"
+            "external/selinux"
+            "frameworks/native"
+            "frameworks/base"
+            "hardware/libhardware"
+            "hardware/libhardware_legacy"
+            "hardware/ril"
+            "hardware/interfaces"
+            "device/samsung/a7y18lte"
+            "device/samsung/exynos7885-common"
+            "kernel/samsung/exynos7885"
+            "vendor/samsung/exynos7885-common"
+            "hardware/samsung"
+            "device/samsung_slsi/sepolicy"
+            "hardware/samsung_slsi/scsc_wifibt/wpa_supplicant_lib"
+            "hardware/samsung_slsi/scsc_wifibt/wifi_hal"
+            "hardware/samsung_slsi/exynos"
+            "hardware/samsung_slsi/openmax"
+          )
+          
           # Retry sync up to 5 times with longer delays for network resilience
           for i in 1 2 3 4 5; do
             echo "=== Sync attempt $i of 5 ==="
@@ -205,11 +270,12 @@ jobs:
               --no-tags \
               --prune \
               --optimized-fetch \
+              ${REQUIRED_PROJECTS[@]} \
               2>&1 | tee sync.log | tail -50"; then
               echo "=== Sync successful ==="
               break
             fi
-            echo "Sync failed (exit code: $?), retrying in 60s..."
+            echo "Sync failed (exit code: \$?), retrying in 60s..."
             sleep 60
           done
           echo "=== Sync complete ==="
