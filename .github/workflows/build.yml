@@ -221,11 +221,53 @@ jobs:
           cp ${{ github.workspace }}/scripts/local_manifest.xml .repo/local_manifests/frostbyteos.xml
           cat .repo/local_manifests/frostbyteos.xml
 
-      - name: Sync Sources (Full, with retry)
+      - name: Sync Sources (Targeted, with retry)
         run: |
           cd ~/android/lineage
-          # Full sync (no project filter) to include local manifest projects (exynos7885-dev)
-          # With aggressive disk cleanup before and during sync
+          # Targeted sync: essential LineageOS build system + local manifest projects (exynos7885-dev)
+          # This avoids syncing full LineageOS (~15GB) while ensuring all required projects are present
+          REQUIRED_PROJECTS=(
+            # Build system (essential for any build)
+            "build/make"
+            "build/soong"
+            "build/kati"
+            # Core system libraries
+            "system/core"
+            "system/libbase"
+            "system/libhidl"
+            "system/libhwbinder"
+            "system/libvintf"
+            "system/tools/hidl"
+            "system/tools/aidl"
+            # External dependencies
+            "external/libcxx"
+            "external/libcxxabi"
+            "external/boringssl"
+            "external/libselinux"
+            "external/selinux"
+            # Frameworks (minimal for build)
+            "frameworks/native"
+            "frameworks/base"
+            # Hardware
+            "hardware/libhardware"
+            "hardware/libhardware_legacy"
+            "hardware/ril"
+            "hardware/interfaces"
+            # Local manifest projects (exynos7885-dev - non-dynamic partition base)
+            "device/samsung/a7y18lte"
+            "device/samsung/exynos7885-common"
+            "kernel/samsung/exynos7885"
+            "vendor/samsung/exynos7885-common"
+            # Hardware projects
+            "hardware/samsung"
+            "device/samsung_slsi/sepolicy"
+            "hardware/samsung_slsi/scsc_wifibt/wpa_supplicant_lib"
+            "hardware/samsung_slsi/scsc_wifibt/wifi_hal"
+            "hardware/samsung_slsi/exynos"
+            "hardware/samsung_slsi/openmax"
+          )
+          
+          # Retry sync up to 3 times with longer delays
           for i in 1 2 3; do
             echo "=== Sync attempt $i of 3 ==="
             
@@ -233,13 +275,14 @@ jobs:
             echo "=== Disk usage before sync ==="
             df -h /
             
-            # 7200 seconds = 120 minutes (2 hours) per attempt
-            if timeout 7200 bash -c "set -o pipefail; repo sync -j${{ env.REPO_SYNC_JOBS }} \
+            if timeout 3600 bash -c "set -o pipefail; repo sync -j${{ env.REPO_SYNC_JOBS }} \
               --force-sync \
               --no-clone-bundle \
               --no-tags \
               --prune \
               --optimized-fetch \
+              --depth=1 \
+              ${REQUIRED_PROJECTS[@]} \
               2>&1 | tee sync.log | tail -50"; then
               echo "=== Sync successful ==="
               break
