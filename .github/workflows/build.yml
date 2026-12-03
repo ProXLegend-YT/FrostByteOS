@@ -226,14 +226,16 @@ jobs:
           cd ~/android/lineage
           # Full sync (no project filter) to ensure all dependencies are present
           # With aggressive disk cleanup before and during sync
-          for i in 1 2 3 4 5; do
-            echo "=== Sync attempt $i of 5 ==="
+          # Full LineageOS 18.1 shallow sync can take 60-90 minutes on GitHub Actions
+          for i in 1 2 3; do
+            echo "=== Sync attempt $i of 3 ==="
             
             # Check disk space before sync
             echo "=== Disk usage before sync ==="
             df -h /
             
-            if timeout 2400 bash -c "set -o pipefail; repo sync -j${{ env.REPO_SYNC_JOBS }} \
+            # 7200 seconds = 120 minutes (2 hours) per attempt
+            if timeout 7200 bash -c "set -o pipefail; repo sync -j${{ env.REPO_SYNC_JOBS }} \
               --force-sync \
               --no-clone-bundle \
               --no-tags \
