@@ -221,94 +221,35 @@ jobs:
           cp ${{ github.workspace }}/scripts/local_manifest.xml .repo/local_manifests/frostbyteos.xml
           cat .repo/local_manifests/frostbyteos.xml
 
-      - name: Sync Sources (Shallow, with retry)
+      - name: Sync Sources (Full, with retry)
         run: |
           cd ~/android/lineage
-          # Sync only required projects to save disk space (~3GB vs ~10GB full sync)
-          # Core build system + our device/kernel/vendor/hardware projects
-          REQUIRED_PROJECTS=(
-            # Build system
-            "build/make"
-            "build/soong"
-            "build/bazel"
-            "build/kati"
-            # Core system
-            "system/core"
-            "system/libbase"
-            "system/libhidl"
-            "system/libhwbinder"
-            "system/libvintf"
-            "system/tools/hidl"
-            "system/tools/aidl"
-            # External dependencies
-            "external/libcxx"
-            "external/libcxxabi"
-            "external/boringssl"
-            "external/libselinux"
-            "external/selinux"
-            # Frameworks (minimal for build)
-            "frameworks/native"
-            "frameworks/base"
-            # Hardware
-            "hardware/libhardware"
-            "hardware/libhardware_legacy"
-            "hardware/ril"
-            "hardware/interfaces"
-            # Device trees
-            "device/samsung/a7y18lte"
-            "device/samsung/exynos7885-common"
-            # Kernel
-            "kernel/samsung/exynos7885"
-            # Vendor
-            "vendor/samsung/exynos7885-common"
-            # Hardware projects
-            "hardware/samsung"
-            "device/samsung_slsi/sepolicy"
-            "hardware/samsung_slsi/scsc_wifibt/wpa_supplicant_lib"
-            "hardware/samsung_slsi/scsc_wifibt/wifi_hal"
-            "hardware/samsung_slsi/exynos"
-            "hardware/samsung_slsi/openmax"
-          )
-          
-          # Retry sync up to 5 times with longer delays for network resilience
+          # Full sync (no project filter) to ensure all dependencies are present
+          # With aggressive disk cleanup before and during sync
           for i in 1 2 3 4 5; do
             echo "=== Sync attempt $i of 5 ==="
-            if timeout 1800 bash -c "set -o pipefail; repo sync -j${{ env.REPO_SYNC_JOBS }} \
+            
+            # Check disk space before sync
+            echo "=== Disk usage before sync ==="
+            df -h /
+            
+            if timeout 2400 bash -c "set -o pipefail; repo sync -j${{ env.REPO_SYNC_JOBS }} \
               --force-sync \
               --no-clone-bundle \
               --no-tags \
               --prune \
               --optimized-fetch \
-              ${REQUIRED_PROJECTS[@]} \
               2>&1 | tee sync.log | tail -50"; then
               echo "=== Sync successful ==="
               break
             fi
+            
             echo "Sync failed (exit code: \$?), retrying in 60s..."
+            # Cleanup between retries
+            sudo apt-get clean
+            sudo rm -rf /var/cache/apt/archives/*
             sleep 60
           done
-          
-          # Verify critical projects were synced
-          echo "=== Verifying synced projects ==="
-          for proj in "device/samsung/a7y18lte" "device/samsung/exynos7885-common" "kernel/samsung/exynos7885"; do
-            if [[ -f "$proj/AndroidProducts.mk" || -f "$proj/BoardConfig.mk" || -f "$proj/Makefile" ]]; then
-              echo "✅ $proj synced"
-            else
-              echo "⚠️ $proj may not be fully synced"
-            fi
-          done
-          
-          # If device tree missing, do full sync as fallback
-          if [[ ! -f "device/samsung/a7y18lte/device.mk" ]]; then
-            echo "=== Device tree missing, doing full sync fallback ==="
-            repo sync -j${{ env.REPO_SYNC_JOBS }} \
-              --force-sync \
-              --no-clone-bundle \
-              --no-tags \
-              --prune \
-              --optimized-fetch \
-              2>&1 | tee sync_fallback.log | tail -50
-          fi
           
           echo "=== Sync complete ==="
           du -sh .repo
