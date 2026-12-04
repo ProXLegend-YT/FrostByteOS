@@ -169,6 +169,9 @@ jobs:
       - name: Install Build Dependencies
         run: |
           sudo apt-get update -qq
+          # Add Ubuntu 20.04 (focal) repository for libncurses5 (required by Android clang toolchain)
+          echo "deb http://archive.ubuntu.com/ubuntu focal main universe" | sudo tee /etc/apt/sources.list.d/focal.list
+          sudo apt-get update -qq
           sudo apt-get install -y -qq \
             bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
             git git-lfs gnupg gperf imagemagick libncurses-dev libreadline-dev \
@@ -177,7 +180,7 @@ jobs:
             schedtool squashfs-tools xsltproc zip \
             python3 python3-pip python3-venv \
             openjdk-11-jdk-headless \
-            libtinfo6 \
+            libncurses5 \
             coreutils \
             2>&1 | tail -20
           # Install repo tool
