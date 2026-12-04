@@ -49,27 +49,6 @@ on:
         default: true
         type: boolean
 
-  workflow_dispatch:
-    inputs:
-      build_type:
-        description: 'Build variant'
-        required: true
-        default: 'userdebug'
-        type: choice
-        options:
-          - userdebug
-          - eng
-      clean_build:
-        description: 'Clean build (no ccache)'
-        required: false
-        default: false
-        type: boolean
-      upload_artifacts:
-        description: 'Upload build artifacts'
-        required: false
-        default: true
-        type: boolean
-
   push:
     branches: [main]
     paths:
