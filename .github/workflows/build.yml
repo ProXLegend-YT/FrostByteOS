@@ -226,33 +226,22 @@ jobs:
         run: |
           cd ~/android/lineage
           # Staged sync to fit in disk space:
-          # Stage 1: Local manifest projects (device tree, kernel, vendor, hardware) - small
+          # Stage 1: Sync all exynos7885-dev projects (device tree, kernel, vendor, hardware) via remote
           # Stage 2: Minimal LineageOS core (build system, frameworks) - larger
           
-          echo "=== Stage 1: Sync local manifest projects (exynos7885-dev) ==="
-          LOCAL_PROJECTS=(
-            "old_device_samsung_a7y18lte"
-            "old_device_samsung_exynos7885-common"
-            "old_kernel_samsung_exynos7885"
-            "old_vendor_samsung_exynos7885-common"
-            "android_hardware_samsung"
-            "android_device_samsung_slsi_sepolicy"
-            "android_hardware_samsung_slsi_scsc_wifibt_wpa_supplicant_lib"
-            "android_hardware_samsung_slsi_scsc_wifibt_wifi_hal"
-            "android_hardware_samsung_slsi_exynos"
-            "android_hardware_samsung_slsi_openmax"
-          )
+          echo "=== Stage 1: Sync all exynos7885-dev projects (device tree, kernel, vendor, hardware) ==="
           
           for i in 1 2 3; do
             echo "=== Stage 1 attempt $i of 3 ==="
             df -h /
+            # Sync all projects from exynos7885-dev remote (includes device tree, kernel, vendor, hardware)
             if timeout 1800 bash -c "set -o pipefail; repo sync -j${{ env.REPO_SYNC_JOBS }} \
               --force-sync \
               --no-clone-bundle \
               --no-tags \
               --prune \
               --optimized-fetch \
-              ${LOCAL_PROJECTS[@]} \
+              exynos7885-dev \
               2>&1 | tee sync_stage1.log | tail -30"; then
               echo "=== Stage 1 successful ==="
               break
