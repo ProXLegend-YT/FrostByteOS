@@ -208,10 +208,11 @@ jobs:
         run: |
           mkdir -p ~/android/lineage
           cd ~/android/lineage
-          # Use full clone (no --depth) for better compatibility with exynos7885-dev repos
+          # Use --depth=1 for shallow clone to save disk space
           repo init -u https://github.com/LineageOS/android.git \
             -b lineage-18.1 \
             --git-lfs \
+            --depth=1 \
             2>&1 | tail -30
 
       - name: Install Local Manifest
@@ -225,7 +226,7 @@ jobs:
         run: |
           cd ~/android/lineage
           # Full shallow sync (no project filter) to include local manifest projects (exynos7885-dev)
-          # With aggressive disk cleanup and depth=1 to minimize size
+          # With aggressive disk cleanup and shallow clone (--depth=1 set in repo init)
           for i in 1 2 3; do
             echo "=== Sync attempt $i of 3 ==="
             
@@ -240,7 +241,6 @@ jobs:
               --no-tags \
               --prune \
               --optimized-fetch \
-              --depth=1 \
               2>&1 | tee sync.log | tail -50"; then
               echo "=== Sync successful ==="
               break
