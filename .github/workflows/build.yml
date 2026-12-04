@@ -225,7 +225,7 @@ jobs:
         run: |
           cd ~/android/lineage
           # Targeted sync: essential LineageOS build system + local manifest projects (exynos7885-dev)
-          # This avoids syncing full LineageOS (~15GB) while ensuring all required projects are present
+          # Using PROJECT NAMES from manifest (not paths) for repo sync
           REQUIRED_PROJECTS=(
             # Build system (essential for any build)
             "build/make"
@@ -254,10 +254,11 @@ jobs:
             "hardware/ril"
             "hardware/interfaces"
             # Local manifest projects (exynos7885-dev - non-dynamic partition base)
-            "device/samsung/a7y18lte"
-            "device/samsung/exynos7885-common"
-            "kernel/samsung/exynos7885"
-            "vendor/samsung/exynos7885-common"
+            # Use PROJECT NAMES from local_manifest.xml
+            "old_device_samsung_a7y18lte"
+            "old_device_samsung_exynos7885-common"
+            "old_kernel_samsung_exynos7885"
+            "old_vendor_samsung_exynos7885-common"
             # Hardware projects
             "hardware/samsung"
             "device/samsung_slsi/sepolicy"
@@ -295,7 +296,7 @@ jobs:
             sleep 60
           done
           
-          # Verify critical projects were synced
+          # Verify critical projects were synced (check by PATH now)
           echo "=== Verifying synced projects ==="
           for proj in "device/samsung/a7y18lte" "device/samsung/exynos7885-common" "kernel/samsung/exynos7885" "vendor/samsung/exynos7885-common"; do
             if [[ -f "$proj/AndroidProducts.mk" || -f "$proj/BoardConfig.mk" || -f "$proj/Makefile" || -f "$proj/exynos7885-common-vendor.mk" ]]; then
