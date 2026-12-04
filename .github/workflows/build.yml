@@ -9,7 +9,7 @@
 
 name: Build FrostByteOS (a7y18lte)
 
-on:
+"on":
   workflow_dispatch:
     inputs:
       build_type:
@@ -173,10 +173,10 @@ jobs:
           # Use pinning to avoid conflicts with noble packages
           echo "deb http://archive.ubuntu.com/ubuntu focal main universe" | sudo tee /etc/apt/sources.list.d/focal.list
           cat > /etc/apt/preferences.d/focal-pin << 'EOF'
-Package: libncurses5 libncurses5-dev libtinfo5 libtinfo6
-Pin: release n=focal
-Pin-Priority: 1001
-EOF
+          Package: libncurses5 libncurses5-dev libtinfo5 libtinfo6
+          Pin: release n=focal
+          Pin-Priority: 1001
+          EOF
           sudo apt-get update -qq
           sudo apt-get install -y -qq \
             bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
