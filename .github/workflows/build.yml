@@ -222,105 +222,44 @@ jobs:
           cp ${{ github.workspace }}/scripts/local_manifest.xml .repo/local_manifests/frostbyteos.xml
           cat .repo/local_manifests/frostbyteos.xml
 
-      - name: Sync Sources (Staged shallow sync)
+      - name: Sync Sources (Full shallow sync, with retry)
         run: |
           cd ~/android/lineage
-          # Staged sync to fit in disk space:
-          # Stage 1: Sync all exynos7885-dev projects (device tree, kernel, vendor, hardware) via remote
-          # Stage 2: Minimal LineageOS core (build system, frameworks) - larger
-          
-          echo "=== Stage 1: Sync all exynos7885-dev projects (device tree, kernel, vendor, hardware) ==="
-          
+          # Full shallow sync (no project filter) to include local manifest projects (exynos7885-dev)
+          # With aggressive disk cleanup and shallow clone (--depth=1 set in repo init)
           for i in 1 2 3; do
-            echo "=== Stage 1 attempt $i of 3 ==="
+            echo "=== Sync attempt $i of 3 ==="
+            
+            # Check disk space before sync
+            echo "=== Disk usage before sync ==="
             df -h /
-            # Sync all projects from exynos7885-dev remote (includes device tree, kernel, vendor, hardware)
-            if timeout 1800 bash -c "set -o pipefail; repo sync -j${{ env.REPO_SYNC_JOBS }} \
+            
+            # 7200 seconds = 120 minutes (2 hours) per attempt
+            if timeout 7200 bash -c "set -o pipefail; repo sync -j${{ env.REPO_SYNC_JOBS }} \
               --force-sync \
               --no-clone-bundle \
               --no-tags \
               --prune \
               --optimized-fetch \
-              exynos7885-dev \
-              2>&1 | tee sync_stage1.log | tail -30"; then
-              echo "=== Stage 1 successful ==="
+              2>&1 | tee sync.log | tail -50"; then
+              echo "=== Sync successful ==="
               break
             fi
-            echo "Stage 1 failed, retrying in 60s..."
+            
+            echo "Sync failed (exit code: \$?), retrying in 60s..."
+            # Cleanup between retries
             sudo apt-get clean
             sudo rm -rf /var/cache/apt/archives/*
             sleep 60
           done
           
-          # Verify local projects synced
-          echo "=== Verifying Stage 1 ==="
+          # Verify critical projects were synced
+          echo "=== Verifying synced projects ==="
           for proj in "device/samsung/a7y18lte" "device/samsung/exynos7885-common" "kernel/samsung/exynos7885" "vendor/samsung/exynos7885-common"; do
             if [[ -f "$proj/AndroidProducts.mk" || -f "$proj/BoardConfig.mk" || -f "$proj/Makefile" || -f "$proj/exynos7885-common-vendor.mk" ]]; then
               echo "✅ $proj synced"
             else
-              echo "❌ $proj MISSING - will fail later"
-            fi
-          done
-          
-          # Cleanup between stages
-          echo "=== Cleanup between stages ==="
-          sudo apt-get clean
-          sudo rm -rf /var/cache/apt/archives/*
-          rm -rf ~/android/lineage/.repo/project-objects/platform/tools* ~/android/lineage/.repo/project-objects/LineageOS/android_vendor* 2>/dev/null || true
-          df -h /
-          
-          echo "=== Stage 2: Sync minimal LineageOS core ==="
-          CORE_PROJECTS=(
-            "build/make"
-            "build/soong"
-            "build/kati"
-            "system/core"
-            "system/libbase"
-            "system/libhidl"
-            "system/libhwbinder"
-            "system/libvintf"
-            "system/tools/hidl"
-            "system/tools/aidl"
-            "external/libcxx"
-            "external/libcxxabi"
-            "external/boringssl"
-            "external/libselinux"
-            "external/selinux"
-            "frameworks/native"
-            "frameworks/base"
-            "hardware/libhardware"
-            "hardware/libhardware_legacy"
-            "hardware/ril"
-            "hardware/interfaces"
-          )
-          
-          for i in 1 2 3; do
-            echo "=== Stage 2 attempt $i of 3 ==="
-            df -h /
-            if timeout 3600 bash -c "set -o pipefail; repo sync -j${{ env.REPO_SYNC_JOBS }} \
-              --force-sync \
-              --no-clone-bundle \
-              --no-tags \
-              --prune \
-              --optimized-fetch \
-              ${CORE_PROJECTS[@]} \
-              2>&1 | tee sync_stage2.log | tail -30"; then
-              echo "=== Stage 2 successful ==="
-              break
-            fi
-            echo "Stage 2 failed, retrying in 60s..."
-            sudo apt-get clean
-            sudo rm -rf /var/cache/apt/archives/*
-            sleep 60
-          done
-          
-          # Verify all critical projects
-          echo "=== Final verification ==="
-          for proj in "device/samsung/a7y18lte" "device/samsung/exynos7885-common" "kernel/samsung/exynos7885" "vendor/samsung/exynos7885-common"; do
-            if [[ -f "$proj/AndroidProducts.mk" || -f "$proj/BoardConfig.mk" || -f "$proj/Makefile" || -f "$proj/exynos7885-common-vendor.mk" ]]; then
-              echo "✅ $proj synced"
-            else
-              echo "❌ $proj MISSING"
+              echo "⚠️ $proj may not be fully synced"
             fi
           done
           
