@@ -170,10 +170,10 @@ jobs:
         run: |
           sudo apt-get update -qq
           # Add Ubuntu 20.04 (focal) repository for libncurses5 (required by Android clang toolchain)
-          # Use pinning to avoid conflicts with noble packages
+          # Pin only runtime libraries to avoid conflicts with noble's libncurses-dev
           echo "deb http://archive.ubuntu.com/ubuntu focal main universe" | sudo tee /etc/apt/sources.list.d/focal.list
           cat << 'EOF' | sudo tee /etc/apt/preferences.d/focal-pin
-          Package: libncurses5 libncurses5-dev libtinfo5 libtinfo6
+          Package: libncurses5 libtinfo5 libtinfo6
           Pin: release n=focal
           Pin-Priority: 1001
           EOF
@@ -181,7 +181,7 @@ jobs:
           sudo apt-get install -y -qq \
             bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
             git git-lfs gnupg gperf imagemagick libncurses-dev libreadline-dev \
-            zlib1g-dev libelf-dev lz4 libncurses5-dev libsdl1.2-dev \
+            zlib1g-dev libelf-dev lz4 libsdl1.2-dev \
             libssl-dev libxml2-dev libxml2-utils lzop pngcrush rsync \
             schedtool squashfs-tools xsltproc zip \
             python3 python3-pip python3-venv \
