@@ -73,7 +73,7 @@ env:
   CCACHE_SIZE: 4G
   CCACHE_DIR: /tmp/ccache
   ANDROID_JACK_VM_ARGS: "-Xmx3g -Dfile.encoding=UTF-8 -XX:+TieredCompilation"
-  MAKEFLAGS: "-j2"  # Limit to 2 jobs to fit in 7GB RAM
+  MAKEFLAGS: "-j1"  # Single-threaded to reduce memory pressure on 7GB RAM runner
   USE_CCACHE: 1
   CCACHE_EXEC: /usr/bin/ccache
   CCACHE_COMPRESS: 1
@@ -91,7 +91,7 @@ jobs:
     # Allowed here: github, inputs, matrix, needs, strategy, vars.
     name: Build lineage-18.1 for a7y18lte
     runs-on: ubuntu-latest
-    timeout-minutes: 350  # Leave 10 min buffer before 360 min hard limit
+    timeout-minutes: 355  # Leave 5 min buffer before 360 min hard limit
 
     steps:
       - name: Checkout FrostByteOS Repository
