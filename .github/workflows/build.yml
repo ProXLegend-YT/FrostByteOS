@@ -73,7 +73,7 @@ env:
   CCACHE_SIZE: 4G
   CCACHE_DIR: /tmp/ccache
   ANDROID_JACK_VM_ARGS: "-Xmx3g -Dfile.encoding=UTF-8 -XX:+TieredCompilation"
-  MAKEFLAGS: "-j1"  # Single-threaded to reduce memory pressure on 7GB RAM runner
+  MAKEFLAGS: "-j2"  # 2 jobs with ccache, use swap for memory pressure
   USE_CCACHE: 1
   CCACHE_EXEC: /usr/bin/ccache
   CCACHE_COMPRESS: 1
@@ -91,7 +91,7 @@ jobs:
     # Allowed here: github, inputs, matrix, needs, strategy, vars.
     name: Build lineage-18.1 for a7y18lte
     runs-on: ubuntu-latest
-    timeout-minutes: 355  # Leave 5 min buffer before 360 min hard limit
+    timeout-minutes: 350  # Leave 10 min buffer before 360 min hard limit
 
     steps:
       - name: Checkout FrostByteOS Repository
@@ -391,6 +391,17 @@ jobs:
           echo "TARGET_ARCH=$(get_build_var TARGET_ARCH)"
           echo "TARGET_ARCH_VARIANT=$(get_build_var TARGET_ARCH_VARIANT)"
 
+      - name: Create Swap File (4GB) for Memory Pressure
+        run: |
+          echo "=== Creating 4GB swap file ==="
+          sudo fallocate -l 4G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=4096
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          echo "=== Swap status ==="
+          swapon --show
+          free -h
+
       - name: Build ROM (with ccache)
         run: |
           cd ~/android/lineage
@@ -400,6 +411,10 @@ jobs:
           # Pre-build ccache stats
           echo "=== ccache stats (pre-build) ==="
           ccache -s
+
+          # Limit v8 memory usage (very memory intensive)
+          export V8_COMPILER_MAX_HEAP_SIZE=512
+          export V8_GLOBAL_TEMPORARY_MEMORY_LIMIT=256
 
           # Build with limited parallelism
           BUILD_START=$(date +%s)
