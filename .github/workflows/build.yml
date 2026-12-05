@@ -163,6 +163,15 @@ jobs:
         with:
           retain: 'compiler_cmake'
 
+      - name: Free Disk Space (5/5) - Remove build output & ccache
+        run: |
+          echo "=== Removing previous build outputs ==="
+          sudo rm -rf ~/android/lineage/out 2>/dev/null || true
+          sudo rm -rf /tmp/ccache 2>/dev/null || true
+          sudo rm -rf /tmp/* 2>/dev/null || true
+          sudo rm -rf /var/tmp/* 2>/dev/null || true
+          df -h /
+
       # ══════════════════════════════════════════════════════════════
       # 2. SETUP BUILD ENVIRONMENT
       # ══════════════════════════════════════════════════════════════
@@ -426,6 +435,10 @@ jobs:
           export V8_GLOBAL_TEMPORARY_MEMORY_LIMIT=128
           export CLANG_MEMORY_LIMIT=1024
           export NINJA_BUILD_THREADS=1
+
+          # Check disk space before build
+          echo "=== Disk space before build ==="
+          df -h /
 
           # Build with single-threaded parallelism
           BUILD_START=$(date +%s)
