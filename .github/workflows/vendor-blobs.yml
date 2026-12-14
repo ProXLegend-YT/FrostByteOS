@@ -97,7 +97,7 @@ jobs:
 
           # Extract and verify
           tar -xzf vendor-blobs.tar.gz
-          BLOB_DIR=$(find . -maxdepth 1 -type d -name "frostbyteos-vendor-*" | head -1)
+          BLOB_DIR=$(find . -maxdepth 1 -type d -name "20261214-*" | head -1)
 
           if [[ -z "$BLOB_DIR" ]]; then
             echo "❌ Extracted directory not found"
