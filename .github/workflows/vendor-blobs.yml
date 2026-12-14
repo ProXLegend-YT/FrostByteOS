@@ -108,20 +108,21 @@ jobs:
           echo "Contents:"
           find "$BLOB_DIR" -type f | head -30
 
-          # Verify critical blobs (expanded list)
+          # Verify critical blobs (matching SM-A750F actual paths)
           echo ""
           echo "=== Verifying Critical Blobs ==="
           CRITICAL=(
-            "vendor/lib64/hw/gralloc.exynos5.so"
+            "vendor/lib64/hw/gralloc.exynos7885.so"
             "vendor/lib64/libGLES_mali.so"
-            "vendor/lib64/hw/nfc_nci.universal7885.so"
-            "vendor/lib64/hw/audio.primary.universal7885.so"
-            "vendor/lib64/hw/hwcomposer.exynos5.so"
+            "vendor/lib64/nfc_nci_nxp.so"
+            "vendor/lib64/hw/audio.primary.exynos7885.so"
+            "vendor/lib64/hw/hwcomposer.exynos7885.so"
             "vendor/lib64/libsec-ril.so"
-            "vendor/lib64/hw/keymaster.exynos5.so"
+            "vendor/lib64/hw/keymaster.exynos7885.so"
             "vendor/lib64/mediadrm/libwvdrmengine.so"
-            "vendor/lib64/hw/media.exynos5.so"
-            "vendor/firmware/sec_touchscreen.fw"
+            "vendor/lib64/omx/libOMX.Exynos.AVC.Decoder.so"
+            "vendor/lib64/hw/camera.exynos7885.so"
+            "vendor/lib64/hw/sensors.exynos7885.so"
           )
 
           ALL_OK=true
