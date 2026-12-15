@@ -70,20 +70,17 @@ env:
   UPLOAD_ARTIFACTS: ${{ inputs.upload_artifacts != false }}
 
   # Resource limits (runner: 7GB RAM, 14GB disk)
-  CCACHE_SIZE: 2G
+  CCACHE_SIZE: 1G
   CCACHE_DIR: /tmp/ccache
   ANDROID_JACK_VM_ARGS: "-Xmx2g -Dfile.encoding=UTF-8 -XX:+TieredCompilation"
   MAKEFLAGS: "-j1"  # Single-threaded to minimize memory usage
-  USE_CCACHE: 1
+  USE_CCACHE: 0
   CCACHE_EXEC: /usr/bin/ccache
   CCACHE_COMPRESS: 1
   CCACHE_COMPRESSLEVEL: 6
 
   # Repo sync optimization
   REPO_SYNC_JOBS: 4
-
-  # Skip ccache upload/download to save disk space
-  SKIP_CCACHE_UPLOAD: true
 
   # Timezone
   TZ: UTC
