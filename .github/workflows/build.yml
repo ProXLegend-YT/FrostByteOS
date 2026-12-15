@@ -70,7 +70,7 @@ env:
   UPLOAD_ARTIFACTS: ${{ inputs.upload_artifacts != false }}
 
   # Resource limits (runner: 7GB RAM, 14GB disk)
-  CCACHE_SIZE: 4G
+  CCACHE_SIZE: 2G
   CCACHE_DIR: /tmp/ccache
   ANDROID_JACK_VM_ARGS: "-Xmx2g -Dfile.encoding=UTF-8 -XX:+TieredCompilation"
   MAKEFLAGS: "-j1"  # Single-threaded to minimize memory usage
@@ -81,6 +81,9 @@ env:
 
   # Repo sync optimization
   REPO_SYNC_JOBS: 4
+
+  # Skip ccache upload/download to save disk space
+  SKIP_CCACHE_UPLOAD: true
 
   # Timezone
   TZ: UTC
@@ -330,6 +333,12 @@ jobs:
           cd ~/android/lineage
           bash "${{ github.workspace }}/frostbyte/apply_frostbyte.sh" ~/android/lineage
 
+      - name: Cleanup After Vendor Blob Download
+        run: |
+          echo "=== Cleaning up vendor blob artifact to save space ==="
+          sudo rm -rf ~/android/lineage/vendor/samsung/exynos7885-common/.git 2>/dev/null || true
+          df -h /
+
       - name: Verify FrostByteOS Enhancements Applied
         run: |
           cd ~/android/lineage
@@ -400,25 +409,34 @@ jobs:
           echo "TARGET_ARCH=$(get_build_var TARGET_ARCH)"
           echo "TARGET_ARCH_VARIANT=$(get_build_var TARGET_ARCH_VARIANT)"
 
-      - name: Create Swap File (6GB) + ZRAM for Memory Pressure
+      - name: Create Swap File (4GB) + ZRAM for Memory Pressure
         run: |
-          echo "=== Creating 6GB swap file ==="
+          echo "=== Creating 4GB swap file ==="
           sudo swapoff /swapfile 2>/dev/null || true
           sudo rm -f /swapfile
-          sudo fallocate -l 6G /swapfile 2>/dev/null || sudo dd if=/dev/zero of=/swapfile bs=1M count=6144 status=progress
+          sudo fallocate -l 4G /swapfile 2>/dev/null || sudo dd if=/dev/zero of=/swapfile bs=1M count=4096 status=progress
           sudo chmod 600 /swapfile
           sudo mkswap /swapfile
           sudo swapon /swapfile
           
-          echo "=== Creating ZRAM (2GB) ==="
+          echo "=== Creating ZRAM (1GB) ==="
           sudo modprobe zram
-          echo 2G | sudo tee /sys/block/zram0/disksize
+          echo 1G | sudo tee /sys/block/zram0/disksize
           sudo mkswap /dev/zram0
           sudo swapon /dev/zram0 -p 100
           
           echo "=== Swap status ==="
           swapon --show
           free -h
+
+      - name: Final Cleanup Before Build
+        run: |
+          echo "=== Final aggressive cleanup before build ==="
+          sudo rm -rf /tmp/ccache 2>/dev/null || true
+          sudo rm -rf /tmp/* 2>/dev/null || true
+          sudo rm -rf /var/tmp/* 2>/dev/null || true
+          sudo apt-get clean
+          df -h /
 
       - name: Build ROM (with ccache)
         run: |
@@ -503,14 +521,15 @@ jobs:
             ~/android/lineage/build.log
           retention-days: 30
 
-      - name: Upload ccache
-        if: env.CLEAN_BUILD == 'false'
-        uses: actions/cache@v4
-        with:
-          path: /tmp/ccache
-          key: ccache-${{ env.DEVICE }}-${{ env.ROM_VERSION }}-${{ github.ref_name }}
-          restore-keys: |
-            ccache-${{ env.DEVICE }}-${{ env.ROM_VERSION }}-
+      - name: Aggressive Cleanup Before Build
+        run: |
+          echo "=== Aggressive disk cleanup before build ==="
+          sudo rm -rf /tmp/ccache 2>/dev/null || true
+          sudo rm -rf /tmp/* 2>/dev/null || true
+          sudo rm -rf /var/tmp/* 2>/dev/null || true
+          sudo apt-get clean
+          sudo journalctl --vacuum-time=1s 2>/dev/null || true
+          df -h /
 
       # ══════════════════════════════════════════════════════════════
       # 7. BUILD SUMMARY
