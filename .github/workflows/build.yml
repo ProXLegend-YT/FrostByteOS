@@ -418,6 +418,9 @@ jobs:
           
           echo "=== Creating ZRAM (1GB) ==="
           sudo modprobe zram
+          # Reset zram0 if already in use
+          sudo swapoff /dev/zram0 2>/dev/null || true
+          echo 1 > /sys/block/zram0/reset 2>/dev/null || true
           echo 1G | sudo tee /sys/block/zram0/disksize
           sudo mkswap /dev/zram0
           sudo swapon /dev/zram0 -p 100
