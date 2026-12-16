@@ -493,7 +493,9 @@ jobs:
             echo "zip_path=${ZIP_PATH}" >> $GITHUB_OUTPUT
             echo "zip_name=$(basename "${ZIP_PATH}")" >> $GITHUB_OUTPUT
           else
+            echo "❌ No output ZIP found - build failed"
             echo "success=false" >> $GITHUB_OUTPUT
+            exit 1
           fi
 
       # ══════════════════════════════════════════════════════════════
@@ -574,10 +576,10 @@ jobs:
             tail -50 build.log 2>/dev/null >> $GITHUB_STEP_SUMMARY || true
           fi
 
-      - name: Upload Build Log (on failure)
-        if: failure()
+      - name: Upload Build Log (always)
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log-failure-${{ github.run_id }}
+          name: build-log-${{ github.run_id }}
           path: ~/android/lineage/build.log
           retention-days: 7
